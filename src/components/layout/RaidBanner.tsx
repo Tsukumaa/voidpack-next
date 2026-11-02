@@ -89,23 +89,33 @@ function BossPortrait({ raid }: { raid: RaidInfo }) {
   )
 }
 
-// ── Dévoilement en puzzle ─────────────────────────────────────────────────────
-// La carte est couverte de PUZZLE_COLS × PUZZLE_ROWS cases. Le nombre de cases révélées
-// suit les dégâts en courbe (reveal²) : lent au début, la carte n'est reconnaissable
-// qu'en fin de combat. L'ordre est aléatoire mais déterministe (graine = image), avec le
-// centre (souvent le visage) révélé en dernier : tout le monde voit les mêmes cases, et une
-// case révélée le reste quand reveal augmente.
-const PUZZLE_COLS = 7
-const PUZZLE_ROWS = 10
+// ── Dévoilement de la carte promo ─────────────────────────────────────────────
+// Deux couches : des cases qui s'ouvrent avec les dégâts (toutes ouvertes quand le boss
+// arrive à 0 PV), et dessous l'image floutée, dont le flou s'atténue sans disparaître tant
+// que le boss vit. Boss tué → plus de cases, image nette.
+// L'ordre des cases est aléatoire mais déterministe (graine = image) et bien réparti :
+// tout le monde voit les mêmes cases, une case ouverte le reste.
+const PUZZLE_COLS = 10
+const PUZZLE_ROWS = 14
 const PUZZLE_TILES = PUZZLE_COLS * PUZZLE_ROWS
-const PUZZLE_CURVE = 2 // exposant : 60 % de dégâts → 36 % des cases, 90 % → 81 %
+const PUZZLE_CURVE = 1.6     // 25 % de dégâts → 11 % des cases, 50 % → 33 %, 80 % → 70 %
+const PROMO_BLUR_START = 8.5 // px à 0 % de dégâts (grande carte ; petite carte × 0,6)
+const PROMO_BLUR_END   = 3.5 // px juste avant la mort du boss
 
 function puzzleRevealedCount(reveal: number): number {
   return Math.floor(Math.pow(Math.min(1, Math.max(0, reveal)), PUZZLE_CURVE) * PUZZLE_TILES)
 }
 
+// Ordre calculé une fois par image (identique à chaque rendu)
+const puzzleOrderCache = new Map<string, number[]>()
 function puzzleOrder(seedText: string): number[] {
-  // Graine depuis le texte, puis mélange de Fisher-Yates avec un PRNG mulberry32
+  let order = puzzleOrderCache.get(seedText)
+  if (!order) { order = computePuzzleOrder(seedText); puzzleOrderCache.set(seedText, order) }
+  return order
+}
+
+function computePuzzleOrder(seedText: string): number[] {
+  // Graine depuis le texte, PRNG mulberry32 (même ordre pour tous les joueurs)
   let s = 0
   for (let i = 0; i < seedText.length; i++) s = (Math.imul(s, 31) + seedText.charCodeAt(i)) | 0
   const rand = () => {
@@ -114,41 +124,66 @@ function puzzleOrder(seedText: string): number[] {
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296
   }
-  // Score = hasard + proximité du centre : tri croissant → les bords partent en premier,
-  // le centre en dernier (sans que ce soit un anneau trop régulier)
-  const cx = (PUZZLE_COLS - 1) / 2, cy = (PUZZLE_ROWS - 1) / 2
-  const maxDist = Math.hypot(cx, cy)
-  const score = Array.from({ length: PUZZLE_TILES }, (_, i) => {
-    const centerCloseness = 1 - Math.hypot(i % PUZZLE_COLS - cx, Math.floor(i / PUZZLE_COLS) - cy) / maxDist
-    return rand() * 0.55 + centerCloseness * 0.45
-  })
-  return Array.from({ length: PUZZLE_TILES }, (_, i) => i).sort((a, b) => score[a] - score[b])
+  // Échantillonnage du meilleur candidat (Mitchell) : chaque nouvelle case est, parmi quelques
+  // candidates tirées au hasard, la plus éloignée des cases déjà ouvertes → fragments éparpillés
+  // partout, sans amas d'un côté ni bloc au milieu.
+  const pos = (i: number) => [i % PUZZLE_COLS, Math.floor(i / PUZZLE_COLS)] as const
+  const left = Array.from({ length: PUZZLE_TILES }, (_, i) => i)
+  const out: number[] = []
+  const minDist = new Map<number, number>(left.map(i => [i, Infinity]))
+  while (left.length) {
+    let bestIdx = Math.floor(rand() * left.length)
+    if (out.length) {
+      let best = -1
+      for (let k = 0; k < 6; k++) {
+        const idx = Math.floor(rand() * left.length)
+        const d = minDist.get(left[idx])!
+        if (d > best) { best = d; bestIdx = idx }
+      }
+    }
+    const [chosen] = left.splice(bestIdx, 1)
+    out.push(chosen)
+    const [x, y] = pos(chosen)
+    for (const i of left) {
+      const [ix, iy] = pos(i)
+      const d = Math.hypot(ix - x, iy - y)
+      if (d < minDist.get(i)!) minDist.set(i, d)
+    }
+  }
+  return out
 }
 
-// Carte promo : cachée sous des cases qui se dévoilent une à une avec les dégâts infligés au boss
+// Carte promo : cases + flou, elle se précise avec les dégâts infligés au boss
 function PromoCard({ promo, size = 'md' }: { promo: NonNullable<RaidInfo['promo']>; size?: 'sm' | 'md' }) {
-  const fullyRevealed = !!promo.name // nom révélé = boss tué → carte entièrement visible
-  const revealedCount = fullyRevealed ? PUZZLE_TILES : puzzleRevealedCount(promo.reveal)
-  const revealed = new Set(puzzleOrder(promo.imageUrl ?? '').slice(0, revealedCount))
+  // Boss tué (nom révélé, ou PV à 0) → plus de cases, carte nette
+  const fullyRevealed = !!promo.name || promo.reveal >= 1
+  const revealed = new Set(fullyRevealed ? [] : puzzleOrder(promo.imageUrl ?? '').slice(0, puzzleRevealedCount(promo.reveal)))
+  const blurPx = fullyRevealed ? 0
+    : (PROMO_BLUR_START - (PROMO_BLUR_START - PROMO_BLUR_END) * Math.min(1, Math.max(0, promo.reveal))) * (size === 'sm' ? 0.6 : 1)
 
   return (
     <div className={cn('relative rounded-xl overflow-hidden bg-black border border-white/10 shrink-0', size === 'sm' ? 'w-16' : 'w-28')}
       style={{ aspectRatio: '0.714' }}>
       {promo.imageUrl && (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={promo.imageUrl} alt="" draggable={false} className="absolute inset-0 w-full h-full object-cover select-none" />
+        <img src={promo.imageUrl} alt="" draggable={false}
+          className="absolute inset-0 w-full h-full object-cover select-none transition-[filter] duration-700"
+          // scale : évite le liseré transparent que le flou crée sur les bords
+          style={blurPx ? { filter: `blur(${blurPx.toFixed(1)}px)`, transform: 'scale(1.12)' } : undefined} />
       )}
-      {/* Cases du puzzle : les cases encore cachées recouvrent l'image */}
-      <div className="absolute inset-0 grid" style={{ gridTemplateColumns: `repeat(${PUZZLE_COLS}, 1fr)`, gridTemplateRows: `repeat(${PUZZLE_ROWS}, 1fr)` }}>
-        {Array.from({ length: PUZZLE_TILES }, (_, i) => (
-          <div key={i} className="transition-opacity duration-700"
-            style={{
-              opacity: revealed.has(i) ? 0 : 1,
-              background: (i + Math.floor(i / PUZZLE_COLS)) % 2 ? '#1a0d2e' : '#140a24',
-              boxShadow: 'inset 0 0 0 0.5px rgba(168,85,247,0.25)',
-            }} />
-        ))}
-      </div>
+      {/* Cases encore fermées par-dessus l'image floutée */}
+      {!fullyRevealed && (
+        <div className="absolute inset-0 grid" style={{ gridTemplateColumns: `repeat(${PUZZLE_COLS}, 1fr)`, gridTemplateRows: `repeat(${PUZZLE_ROWS}, 1fr)` }}>
+          {Array.from({ length: PUZZLE_TILES }, (_, i) => (
+            <div key={i} className="transition-opacity duration-700"
+              style={{
+                opacity: revealed.has(i) ? 0 : 1,
+                background: (i + Math.floor(i / PUZZLE_COLS)) % 2 ? '#1a0d2e' : '#140a24',
+                boxShadow: 'inset 0 0 0 0.5px rgba(168,85,247,0.15)',
+              }} />
+          ))}
+        </div>
+      )}
       {!fullyRevealed && (
         <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
           <span className="text-white/80 font-black text-lg" style={{ textShadow: '0 0 6px #000, 0 0 2px #000' }}>?</span>
@@ -607,7 +642,7 @@ function RaidModal({ raid, me, loggedIn, onClose }: {
                   <p className="text-[11px] font-black uppercase tracking-wider text-yellow-300 flex items-center gap-1"><Sparkles size={12} /> Carte promo</p>
                   <p className="text-white font-black">{raid.promo.name ?? '???'}</p>
                   <p className="text-white/40 text-[11px]">
-                    {raid.promo.name ? 'Révélée !' : `${puzzleRevealedCount(raid.promo.reveal)}/${PUZZLE_TILES} cases dévoilées, au fil des PV perdus par le boss.`}
+                    {raid.promo.name ? 'Révélée !' : 'Elle se précise au fil des PV perdus par le boss.'}
                   </p>
                   {/* Conditions d'obtention, cochées quand elles sont remplies */}
                   <div className="pt-1 space-y-1">
