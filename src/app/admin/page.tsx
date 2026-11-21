@@ -796,6 +796,7 @@ function FamiliesTab({ onMsg }: { onMsg: (msg: string, ok?: boolean) => void }) 
   const [loading, setLoading] = useState(true)
   const [form, setForm] = useState<Family | null>(null)
   const [saving, setSaving] = useState(false)
+  const [uploading, setUploading] = useState(false)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -1260,6 +1261,23 @@ function CardsTab({ onMsg }: { onMsg: (msg: string, ok?: boolean) => void }) {
     onMsg(`🗑 "${card.name}" supprimée`); load()
   }
 
+  async function uploadImage(file: File) {
+  setUploading(true)
+  try {
+    const fd = new FormData()
+    fd.append('file', file)
+    const res = await fetch('/api/admin/upload', { method: 'POST', body: fd })
+    const j = await res.json().catch(() => ({}))
+    if (!res.ok) throw new Error(j.error ?? 'Échec de l\u2019import')
+    setForm(f => f && ({ ...f, image_url: j.url }))
+    onMsg('Image importée')
+  } catch (e) {
+    onMsg(e instanceof Error ? e.message : 'Erreur pendant l\u2019import', false)
+  } finally {
+    setUploading(false)
+  }
+}
+
   // Masquée : invisible et indisponible partout côté joueurs (tirage, collection, échanges…)
   async function toggleHidden(card: Card) {
     const hide = !card.hidden
@@ -1527,8 +1545,32 @@ function CardsTab({ onMsg }: { onMsg: (msg: string, ok?: boolean) => void }) {
               </div>
             </div>
             <div className="col-span-1 sm:col-span-2">
-              <Field label="URL artwork"><input value={form.image_url} onChange={e => setForm(f => f && ({ ...f, image_url: e.target.value }))} className={inputCls} placeholder="https://…" /></Field>
-            </div>
+  <Field label="Artwork (lien ou fichier)">
+    <div className="flex gap-2">
+      <input
+        value={form.image_url}
+        onChange={e => setForm(f => f && ({ ...f, image_url: e.target.value }))}
+        className={inputCls}
+        placeholder="https://… ou clique sur Importer"
+      />
+      <label
+        className={`shrink-0 px-3 py-2 rounded-xl text-sm cursor-pointer border border-white/10 bg-white/[0.04] text-white/80 hover:bg-white/[0.08] ${uploading ? 'opacity-50 pointer-events-none' : ''}`}
+      >
+        {uploading ? 'Envoi…' : 'Importer'}
+        <input
+          type="file"
+          accept="image/png,image/jpeg,image/webp,image/gif"
+          className="hidden"
+          onChange={e => {
+            const f = e.target.files?.[0]
+            if (f) uploadImage(f)
+            e.target.value = ''
+          }}
+        />
+      </label>
+    </div>
+  </Field>
+</div>
             <div className="col-span-1 sm:col-span-2">
               <Field label="Description">
                 <textarea value={form.description ?? ''} onChange={e => setForm(f => f && ({ ...f, description: e.target.value }))} className={`${inputCls} resize-none h-20`} />

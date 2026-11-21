@@ -13,6 +13,8 @@ const nextConfig = {
       { protocol: 'https', hostname: 'avatars.githubusercontent.com' },
       { protocol: 'https', hostname: '*.supabase.co' },
       { protocol: 'https', hostname: 'imgg.fr' },
+      { protocol: 'https', hostname: 'voidpack-images.pages.dev' },
+      { protocol: 'https', hostname: 'pub-c338d2a8bedc43bd9c8e621d58986605.r2.dev' },
     ],
     formats: ['image/avif', 'image/webp'],
     minimumCacheTTL: 2592000,
