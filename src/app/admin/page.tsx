@@ -796,7 +796,6 @@ function FamiliesTab({ onMsg }: { onMsg: (msg: string, ok?: boolean) => void }) 
   const [loading, setLoading] = useState(true)
   const [form, setForm] = useState<Family | null>(null)
   const [saving, setSaving] = useState(false)
-  const [uploading, setUploading] = useState(false)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -1187,6 +1186,7 @@ function CardsTab({ onMsg }: { onMsg: (msg: string, ok?: boolean) => void }) {
   const [loading, setLoading]   = useState(true)
   const [form, setForm]         = useState<Card | null>(null)
   const [saving, setSaving]     = useState(false)
+  const [uploading, setUploading] = useState(false)
   const [search, setSearch]     = useState('')
   const [filterFam, setFilterFam] = useState('')
   const [filterRarity, setFilterRarity] = useState('')
