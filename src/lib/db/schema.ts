@@ -503,3 +503,17 @@ export const raidClaims = sqliteTable('raid_claims', {
 }, (t) => [
   primaryKey({ columns: [t.raidId, t.userId, t.tier] }),
 ])
+
+// ── advent_claims ─────────────────────────────────────────────────────────────
+// Calendrier de l'avent : une ligne par case ouverte (day 0 = bonus d'assiduité).
+// La clé primaire empêche d'ouvrir deux fois la même case. edition = date de début
+// du calendrier (YYYY-MM-DD) : un nouveau calendrier repart de zéro.
+export const adventClaims = sqliteTable('advent_claims', {
+  edition:   text('edition').notNull(),
+  userId:    text('user_id').notNull(),
+  day:       integer('day').notNull(),
+  rewards:   text('rewards').notNull().default('[]'), // JSON : récompenses reçues
+  claimedAt: text('claimed_at').notNull().default(now),
+}, (t) => [
+  primaryKey({ columns: [t.edition, t.userId, t.day] }),
+])

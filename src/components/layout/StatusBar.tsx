@@ -19,6 +19,8 @@ import { ShopModal } from '@/components/game/ShopModal'
 import { VoidDayBanner } from '@/components/layout/VoidDayBanner'
 import { RaidBanner } from '@/components/layout/RaidBanner'
 import { SettingsButton } from '@/components/layout/SettingsButton'
+import { AdventButton } from '@/components/layout/AdventButton'
+import { ChristmasGarland } from '@/components/layout/ChristmasEffects'
 
 function xpForLevel(lvl: number) {
   return Math.floor(200 * Math.pow(1.18, lvl - 1))
@@ -152,6 +154,8 @@ export function StatusBar() {
         {/* Actions */}
         <div className="flex items-center justify-end gap-1.5 sm:gap-2 shrink-0">
 
+          <AdventButton loggedIn={!!user} />
+
           {profile?.is_admin && (
             <Link
               href="/admin"
@@ -202,6 +206,7 @@ export function StatusBar() {
 
       </div>
 
+      <ChristmasGarland />
       <VoidDayBanner />
       <RaidBanner />
 

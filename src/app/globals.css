@@ -389,3 +389,35 @@
 @media (prefers-reduced-motion: reduce) {
   .boss-glow { animation: none; filter: drop-shadow(0 0 6px rgba(239,68,68,0.8)); }
 }
+
+/* ── Calendrier de l'avent ─────────────────────────────────────────────────── */
+/* Case qui vient d'être ouverte : elle se retourne */
+@keyframes adventFlipIn {
+  0%   { transform: perspective(500px) rotateY(90deg); filter: brightness(1.8); }
+  100% { transform: perspective(500px) rotateY(0); filter: brightness(1); }
+}
+.advent-flip-in { animation: adventFlipIn 0.45s cubic-bezier(.2,.8,.3,1) both; }
+
+@keyframes adventPop {
+  0%   { transform: translateY(10px) scale(0.96); opacity: 0; }
+  100% { transform: none; opacity: 1; }
+}
+.advent-pop { animation: adventPop 0.35s ease-out both; }
+
+/* Tuiles de récompense : apparaissent l'une après l'autre (délai posé en ligne) */
+@keyframes adventTileIn {
+  0%   { transform: translateY(8px) scale(0.97); opacity: 0; }
+  100% { transform: none; opacity: 1; }
+}
+.advent-tile-in { animation: adventTileIn 0.4s ease-out both; }
+
+/* ── Mode Noël : guirlande lumineuse sous le header ────────────────────────── */
+@keyframes xmasTwinkle {
+  0%, 100% { opacity: 1; filter: brightness(1.15); }
+  50%      { opacity: 0.35; filter: brightness(0.7); }
+}
+.xmas-bulb { animation: xmasTwinkle 1.6s ease-in-out infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .advent-pop, .advent-flip-in, .advent-tile-in, .xmas-bulb { animation: none; }
+}

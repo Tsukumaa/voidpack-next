@@ -6,12 +6,14 @@ import { AuthProvider } from '@/components/layout/AuthProvider'
 import { GlobalOverlay } from '@/components/layout/GlobalOverlay'
 import { CookieBanner } from '@/components/layout/CookieBanner'
 import { LayoutGuard } from '@/components/layout/LayoutGuard'
+import { ChristmasEffects } from '@/components/layout/ChristmasEffects'
 
 export default function GameLayout({ children }: { children: React.ReactNode }) {
   return (
     <AuthProvider>
       <LayoutGuard />
       <ParticlesCanvas />
+      <ChristmasEffects />
 
       <div className="flex flex-col min-h-svh">
         <StatusBar />

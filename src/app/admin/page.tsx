@@ -6,6 +6,7 @@ import { RoleBadge, type UserRole } from '@/components/game/RoleBadge'
 import { announcementMediaKind } from '@/components/layout/AnnouncementVideo'
 import { refreshFeatures } from '@/hooks/useFeatures'
 import { parseArtists, joinArtists } from '@/lib/artists'
+import { AdventAdmin } from '@/components/admin/AdventAdmin'
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 interface Player {
@@ -1703,6 +1704,8 @@ const FEATURE_FLAGS = [
   { key: 'feature_social',             label: 'Social / Chat',       desc: 'Messages, amis, communauté',          icon: '💬' },
   { key: 'feature_shop',               label: 'Boutique arènes',     desc: 'Achat d\'arènes et objets',           icon: '🏪' },
   { key: 'event_void_day',             label: 'Void Day',            desc: '1 booster acheté = 1 offert (Compatible achats Mana et Twitch)', icon: '🌀', defaultOff: true },
+  { key: 'event_christmas',            label: 'Mode Noël',           desc: 'Neige et guirlande lumineuse sur tout le site', icon: '🎄', defaultOff: true },
+  { key: 'event_advent',               label: 'Calendrier de l\'Avent', desc: 'Bouton cadeau dans le header (réglages plus bas)', icon: '🎁', defaultOff: true },
 ]
 
 function FeatureToggle({ featureKey, label, desc, icon, value, onChange }: {
@@ -2292,6 +2295,9 @@ function SettingsTab({ onMsg }: { onMsg: (msg: string, ok?: boolean) => void }) 
           </div>
         )}
       </div>
+
+      {/* ── Calendrier de l'Avent ── */}
+      <AdventAdmin onMsg={onMsg} active={features.event_advent === true} onToggle={val => toggleFeature('event_advent', val)} />
 
       {/* ── Clés/valeurs brutes ── */}
       <div>

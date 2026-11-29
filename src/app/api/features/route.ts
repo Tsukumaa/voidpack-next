@@ -3,6 +3,7 @@ import { db } from '@/lib/db'
 import { settings } from '@/lib/db/schema'
 import { inArray } from 'drizzle-orm'
 import { VOID_DAY_KEY } from '@/lib/events'
+import { ADVENT_KEY, CHRISTMAS_KEY } from '@/lib/game/advent'
 
 const FEATURE_KEYS = [
   'feature_combat_multiplayer',
@@ -15,7 +16,7 @@ const FEATURE_KEYS = [
 ]
 
 // Événements : désactivés par défaut, activés seulement si la valeur vaut 'true'
-const EVENT_KEYS = [VOID_DAY_KEY]
+const EVENT_KEYS = [VOID_DAY_KEY, ADVENT_KEY, CHRISTMAS_KEY]
 
 export async function GET() {
   const rows = await db.select().from(settings).where(inArray(settings.key, [...FEATURE_KEYS, ...EVENT_KEYS]))
