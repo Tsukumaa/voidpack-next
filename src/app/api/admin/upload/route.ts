@@ -23,23 +23,33 @@ const EXT_BY_TYPE: Record<string, string> = {
   'image/gif': 'gif',
 }
 
-const s3 = new S3Client({
-  region: 'auto',
-  endpoint: `https://${process.env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com`,
-  credentials: {
-    accessKeyId: process.env.R2_ACCESS_KEY_ID ?? '',
-    secretAccessKey: process.env.R2_SECRET_ACCESS_KEY ?? '',
-  },
-  // Évite des en-têtes de checksum que R2 n'accepte pas toujours avec les SDK récents
-  requestChecksumCalculation: 'WHEN_REQUIRED',
-})
+// Variables R2, nettoyées (espaces, retours à la ligne ou guillemets collés par erreur)
+const R2_VARS = ['R2_ACCOUNT_ID', 'R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY', 'R2_BUCKET_NAME', 'R2_PUBLIC_URL'] as const
+const env = (k: (typeof R2_VARS)[number]) => (process.env[k] ?? '').trim().replace(/^["']|["']$/g, '')
+
+let s3: S3Client | null = null
+function getS3() {
+  s3 ??= new S3Client({
+    region: 'auto',
+    endpoint: `https://${env('R2_ACCOUNT_ID')}.r2.cloudflarestorage.com`,
+    credentials: {
+      accessKeyId: env('R2_ACCESS_KEY_ID'),
+      secretAccessKey: env('R2_SECRET_ACCESS_KEY'),
+    },
+    // Évite des en-têtes de checksum que R2 n'accepte pas toujours avec les SDK récents
+    requestChecksumCalculation: 'WHEN_REQUIRED',
+  })
+  return s3
+}
 
 export async function POST(req: NextRequest) {
   const session = await auth()
   if (!session?.user?.isAdmin) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
-  if (!process.env.R2_BUCKET_NAME || !process.env.R2_PUBLIC_URL) {
-    return NextResponse.json({ error: 'Stockage R2 non configuré (variables manquantes)' }, { status: 500 })
+  // Nomme précisément les variables absentes au moment de l'exécution (jamais leurs valeurs)
+  const missing = R2_VARS.filter(k => !env(k))
+  if (missing.length) {
+    return NextResponse.json({ error: `Stockage R2 non configuré : ${missing.join(', ')} absente(s) côté serveur` }, { status: 500 })
   }
 
   let file: FormDataEntryValue | null
@@ -62,8 +72,8 @@ export async function POST(req: NextRequest) {
   const key = `${folder}/${randomUUID().replace(/-/g, '').slice(0, 12)}.${ext}`
 
   try {
-    await s3.send(new PutObjectCommand({
-      Bucket: process.env.R2_BUCKET_NAME,
+    await getS3().send(new PutObjectCommand({
+      Bucket: env('R2_BUCKET_NAME'),
       Key: key,
       Body: Buffer.from(await file.arrayBuffer()),
       ContentType: file.type,
@@ -71,9 +81,15 @@ export async function POST(req: NextRequest) {
     }))
   } catch (e) {
     console.error('Upload R2 échoué :', e)
-    return NextResponse.json({ error: "Échec de l'envoi vers le stockage" }, { status: 502 })
+    // Cause exacte renvoyée à l'admin (code et message de R2, sans aucune clé) pour pouvoir corriger
+    const err = e as { name?: string; Code?: string; message?: string; $metadata?: { httpStatusCode?: number } }
+    const code = err.Code ?? err.name ?? 'Erreur'
+    const status = err.$metadata?.httpStatusCode
+    return NextResponse.json({
+      error: `Échec de l'envoi vers R2 : ${code}${status ? ` (HTTP ${status})` : ''}${err.message ? ` — ${err.message}` : ''}`,
+    }, { status: 502 })
   }
 
-  const base = process.env.R2_PUBLIC_URL.replace(/\/$/, '')
+  const base = env('R2_PUBLIC_URL').replace(/\/$/, '')
   return NextResponse.json({ url: `${base}/${key}` })
 }
