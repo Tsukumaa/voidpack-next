@@ -27,11 +27,21 @@ const EXT_BY_TYPE: Record<string, string> = {
 const R2_VARS = ['R2_ACCOUNT_ID', 'R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY', 'R2_BUCKET_NAME', 'R2_PUBLIC_URL'] as const
 const env = (k: (typeof R2_VARS)[number]) => (process.env[k] ?? '').trim().replace(/^["']|["']$/g, '')
 
+// R2_ACCOUNT_ID doit être l'identifiant seul (32 caractères hexadécimaux). On accepte aussi
+// l'URL d'endpoint complète collée par erreur (https://<id>.r2.cloudflarestorage.com) :
+// sans ça, l'adresse devenait « https://https://… » et l'envoi échouait (ENOTFOUND).
+function accountId() {
+  const raw = env('R2_ACCOUNT_ID')
+  return raw.match(/[a-f0-9]{32}/i)?.[0] ?? raw.replace(/^https?:\/\//, '').split('.')[0]
+}
+
 let s3: S3Client | null = null
 function getS3() {
   s3 ??= new S3Client({
     region: 'auto',
-    endpoint: `https://${env('R2_ACCOUNT_ID')}.r2.cloudflarestorage.com`,
+    endpoint: `https://${accountId()}.r2.cloudflarestorage.com`,
+    // Adresse « endpoint/bucket » plutôt que « bucket.endpoint » : pas de sous-domaine à résoudre
+    forcePathStyle: true,
     credentials: {
       accessKeyId: env('R2_ACCESS_KEY_ID'),
       secretAccessKey: env('R2_SECRET_ACCESS_KEY'),
