@@ -1,4 +1,6 @@
 'use client'
+import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { CardHover } from '@/components/game/CardHover'
 import { CardFrame } from '@/components/game/CardFrame'
 import { CardMedia } from '@/components/game/CardMedia'
@@ -40,13 +42,20 @@ function parseDescription(desc: string) {
 
 export function CardModal({ name, rarity, family, artUrl, description, artist, artistUrl, count, onClose }: CardModalProps) {
   const color = RARITY_COLOR[rarity] ?? '#9ca3af'
+  const isPromo = rarity === 'promo'
   const parsed = description ? parseDescription(description) : null
   // Priorité aux colonnes dédiées ; fallback sur le tag dans la description (anciennes cartes)
   const artistName = artist || parsed?.artistName || null
   const artistLink = artistUrl || parsed?.artistUrl || null
   const descText   = artist ? (description?.trim() || null) : (parsed?.text || null)
 
-  return (
+  // Rendu à la racine du document (portail) : si un parent a un flou d'arrière-plan ou une
+  // transformation, une fenêtre « fixed » se cale sur lui au lieu de l'écran et laisse une bande vide.
+  const [mounted, setMounted] = useState(false)
+  useEffect(() => setMounted(true), [])
+  if (!mounted) return null
+
+  return createPortal(
     <div
       className="fixed inset-0 z-[150] flex items-center justify-center p-6 bg-black/90 backdrop-blur-md"
       onClick={onClose}
@@ -56,10 +65,13 @@ export function CardModal({ name, rarity, family, artUrl, description, artist, a
         onClick={e => e.stopPropagation()}
       >
         {/* Carte avec hover effect */}
+        <div className="relative w-full">
+        {/* Promo : halo arc-en-ciel animé (au lieu d'une ombre unie dorée) */}
+        {isPromo && <div aria-hidden="true" className="promo-halo absolute -inset-1 rounded-[24px] pointer-events-none" />}
         <CardHover rarity={rarity} className="relative w-full"
           style={{
             aspectRatio: '0.714',
-            boxShadow: `0 0 80px ${hexToRgba(color, .5)}, 0 0 160px ${hexToRgba(color, .2)}`,
+            boxShadow: isPromo ? undefined : `0 0 80px ${hexToRgba(color, .5)}, 0 0 160px ${hexToRgba(color, .2)}`,
           }}
         >
           <CardFrame rarity={rarity} name={name} style={{ position: 'absolute', inset: 0 }}>
@@ -72,12 +84,13 @@ export function CardModal({ name, rarity, family, artUrl, description, artist, a
             }
           </CardFrame>
         </CardHover>
+        </div>
 
         {/* Infos */}
         <div className="text-center w-full space-y-1.5">
           <p className="text-white font-black text-xl uppercase">{name}</p>
           <div className="flex items-center justify-center gap-3">
-            <p className="text-sm font-bold uppercase tracking-widest" style={{ color }}>
+            <p className={`text-sm font-bold uppercase tracking-widest ${isPromo ? 'promo-text' : ''}`} style={isPromo ? undefined : { color }}>
               {rarity}
             </p>
             {family && <p className="text-white/30 text-xs capitalize">{family}</p>}
@@ -100,6 +113,7 @@ export function CardModal({ name, rarity, family, artUrl, description, artist, a
 
         <p className="text-white/20 text-xs">Clique en dehors pour fermer</p>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

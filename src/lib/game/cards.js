@@ -156,8 +156,8 @@ export const RARITIES = Object.freeze({
 // ─────────────────────────────────────────────
 
 export const PITY_RULES = Object.freeze({
-  legendaryAfterPacks: 50,
-  voidAfterPacks: 500,
+  legendaryAfterPacks: 20, // ancien module (non utilisé) : la vraie règle est dans src/lib/game/drop-rates.ts
+  voidAfterPacks: 120,
 });
 
 export const DEFAULT_PACK_SIZE = 5;

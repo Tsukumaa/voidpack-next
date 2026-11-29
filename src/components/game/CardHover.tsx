@@ -77,6 +77,10 @@ export function CardHover({ rarity, children, className = '', style = {} }: Card
   const emberCanvasRef = useRef<HTMLCanvasElement>(null)
   const [hovered, setHovered] = useState(false)
   const hoveredRef = useRef(false)
+  // Surcouches d'effet (glow, reflet, holo) montées seulement pendant le survol (+ fondu de sortie) :
+  // sur une grille, des centaines de calques en mode de fusion « screen » restaient sinon en mémoire.
+  const [fx, setFx] = useState(false)
+  const fxTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const tiltRef = useRef({ rx: 0, ry: 0, scale: 1 })
   const glowBehindRef = useRef<HTMLDivElement>(null)
   const floatRafRef = useRef<number>(0)
@@ -280,11 +284,18 @@ export function CardHover({ rarity, children, className = '', style = {} }: Card
     if (glowRef.current) glowRef.current.style.opacity = '0'
     if (shimRef.current) shimRef.current.style.opacity = '0'
     if (holoRef.current) holoRef.current.style.opacity = '0'
+    // Démonte les surcouches une fois le fondu terminé
+    if (fxTimerRef.current) clearTimeout(fxTimerRef.current)
+    fxTimerRef.current = setTimeout(() => setFx(false), 450)
   }, [isVoid, heavyFx])
+
+  useEffect(() => () => { if (fxTimerRef.current) clearTimeout(fxTimerRef.current) }, [])
 
   const onEnter = useCallback(() => {
     setHovered(true)
     hoveredRef.current = true
+    if (fxTimerRef.current) clearTimeout(fxTimerRef.current)
+    setFx(true)
     const card = cardRef.current
     if (card && !isVoid) card.style.transition = 'transform 0.1s ease'
   }, [isVoid, heavyFx])
@@ -302,7 +313,8 @@ export function CardHover({ rarity, children, className = '', style = {} }: Card
     <div
       ref={cardRef}
       className={className}
-      style={{ ...style, borderRadius: 12, willChange: 'transform', isolation: 'isolate' }}
+      // Calque GPU seulement quand la carte bouge (survol, ou Void animée en continu)
+      style={{ ...style, borderRadius: 12, willChange: (fx || (isVoid && heavyFx)) ? 'transform' : undefined, isolation: 'isolate' }}
       onMouseMove={onMove}
       onMouseLeave={onLeave}
       onMouseEnter={onEnter}
@@ -310,17 +322,19 @@ export function CardHover({ rarity, children, className = '', style = {} }: Card
       {children}
 
       {/* Glow overlay */}
-      <div ref={glowRef} className="absolute inset-0 pointer-events-none rounded-[inherit] transition-opacity duration-150"
-        style={{ opacity: 0, mixBlendMode: 'screen', zIndex: 2, borderRadius: 12 }} />
+      {fx && (
+        <div ref={glowRef} className="absolute inset-0 pointer-events-none rounded-[inherit] transition-opacity duration-150"
+          style={{ opacity: 0, mixBlendMode: 'screen', zIndex: 2, borderRadius: 12 }} />
+      )}
 
       {/* Shimmer overlay */}
-      {RARITY_SHIMMER[rarity] !== 'none' && (
+      {fx && RARITY_SHIMMER[rarity] !== 'none' && (
         <div ref={shimRef} className="absolute inset-0 pointer-events-none rounded-[inherit] transition-opacity duration-100"
           style={{ opacity: 0, mixBlendMode: 'screen', zIndex: 3, borderRadius: 12 }} />
       )}
 
       {/* Holo foil — void et promo, effet holographique pleine carte */}
-      {isHolo && (
+      {fx && isHolo && (
         <div ref={holoRef} className="absolute inset-0 pointer-events-none rounded-[inherit] transition-opacity duration-150"
           style={{ opacity: 0, mixBlendMode: 'screen', zIndex: 3, borderRadius: 12 }} />
       )}
@@ -330,6 +344,8 @@ export function CardHover({ rarity, children, className = '', style = {} }: Card
         <div ref={glowBehindRef} className="absolute pointer-events-none"
           style={{
             inset: '-20%', borderRadius: '50%', zIndex: 0, filter: 'blur(22px)',
+            // Animé à chaque image : son propre calque évite de recalculer le flou à chaque frame
+            willChange: heavyFx ? 'transform, opacity' : undefined,
             background: 'radial-gradient(circle, rgba(168,85,247,.45) 0%, rgba(168,85,247,.15) 45%, transparent 70%)',
             opacity: 0.6,
           }} />

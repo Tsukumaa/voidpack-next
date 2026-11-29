@@ -54,6 +54,7 @@ export function StatusBar() {
   // Expose la hauteur réelle du header (variable bandeau Void Day compris) en --header-h,
   // pour que les barres sticky des pages se placent juste en dessous.
   const headerRef = useRef<HTMLElement>(null)
+  const rowRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const el = headerRef.current
     if (!el) return
@@ -78,7 +79,10 @@ export function StatusBar() {
   return (
     <header ref={headerRef} className="sticky top-0 z-50 px-3 pt-3 pb-2">
 
-      <div className="max-w-2xl mx-auto flex items-center justify-between gap-2">
+      <div ref={rowRef} className="relative max-w-2xl mx-auto flex items-center justify-between gap-2">
+
+        {/* Mode Noël : guirlande accrochée sous les éléments de cette rangée */}
+        <ChristmasGarland rowRef={rowRef} />
 
         {/* Profil */}
         {user ? (
@@ -152,7 +156,7 @@ export function StatusBar() {
         )}
 
         {/* Actions */}
-        <div className="flex items-center justify-end gap-1.5 sm:gap-2 shrink-0">
+        <div data-garland-group="" className="flex items-center justify-end gap-1.5 sm:gap-2 shrink-0">
 
           <AdventButton loggedIn={!!user} />
 
@@ -206,7 +210,6 @@ export function StatusBar() {
 
       </div>
 
-      <ChristmasGarland />
       <VoidDayBanner />
       <RaidBanner />
 

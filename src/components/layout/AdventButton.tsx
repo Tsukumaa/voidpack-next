@@ -31,16 +31,15 @@ export function AdventButton({ loggedIn }: { loggedIn: boolean }) {
 
   return (
     <>
-      {/* Même gabarit que le bouton « Style » : pilule, icône + libellé Cinzel (libellé masqué sur mobile) */}
-      <button onClick={() => setOpen(true)} aria-label="Calendrier de l'Avent"
-        className="relative flex items-center gap-1 px-3 py-2 rounded-full shrink-0 transition-all hover:scale-105 active:scale-95 bg-[rgba(123,43,255,.12)] border border-[rgba(185,124,255,.28)] hover:bg-[rgba(123,43,255,.25)] hover:border-[rgba(185,124,255,.5)]">
-        <Gift size={13} style={{ color: '#b97cff' }} />
-        <span className="hidden sm:inline text-xs font-bold uppercase" style={{ fontFamily: 'var(--font-cinzel)', color: '#b97cff', letterSpacing: '.06em' }}>
-          Avent
-        </span>
+      {/* Bouton rond (gabarit du bouton Admin), plus mis en avant : dégradé plein + halo qui respire ;
+          le cadeau s'agite de temps en temps quand une case attend d'être ouverte */}
+      <button onClick={() => setOpen(true)} aria-label="Calendrier de l'Avent" title="Calendrier de l'Avent"
+        className="advent-btn relative w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-transform hover:scale-110 active:scale-95"
+        style={{ background: 'linear-gradient(135deg,#7b2bff,#c026d3)', border: '1px solid rgba(232,190,255,.55)' }}>
+        <Gift size={16} className={pending > 0 ? 'advent-gift-wiggle text-white' : 'text-white'} />
         {pending > 0 && (
-          <span className="absolute -top-1 -right-1 min-w-[15px] h-[15px] px-1 rounded-full text-[9px] font-black flex items-center justify-center"
-            style={{ background: '#b97cff', color: '#0a0612' }}>
+          <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full text-[9px] font-black flex items-center justify-center ring-2 ring-[#0a0612]"
+            style={{ background: '#fff', color: '#7b2bff' }}>
             {pending}
           </span>
         )}

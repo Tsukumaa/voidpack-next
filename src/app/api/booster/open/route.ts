@@ -1,29 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@/lib/auth'
 import { db } from '@/lib/db'
-import { boosterCredits } from '@/lib/db/schema'
-import { eq, and } from 'drizzle-orm'
+import { boosterCredits, playerPityState } from '@/lib/db/schema'
+import { eq, and, isNull, sql } from 'drizzle-orm'
 import { checkFeature } from '@/lib/features'
 import { getCachedActiveFamilies, getCachedAllCards, getHiddenCardIds } from '@/lib/cache/cards-cache'
-
-const RARITY_WEIGHTS: Record<string, number> = {
-  common:    60,
-  rare:      24,
-  epic:      13,
-  legendary:  2.5,
-  void:       0.5,
-}
-
-function weightedRoll(pool: { rarity: string }[]): number {
-  const weights = pool.map(c => RARITY_WEIGHTS[c.rarity] ?? 10)
-  const total = weights.reduce((a, b) => a + b, 0)
-  let r = Math.random() * total
-  for (let i = 0; i < weights.length; i++) {
-    r -= weights[i]
-    if (r <= 0) return i
-  }
-  return pool.length - 1
-}
+import { rollBooster } from '@/lib/game/booster-roll'
 
 export async function POST(req: NextRequest) {
   const blocked = await checkFeature('feature_pack_opening')
@@ -77,16 +59,12 @@ export async function POST(req: NextRequest) {
     })
   }
 
-  const picked: typeof pool = []
-  for (let i = 0; i < count; i++) {
-    picked.push(pool[weightedRoll(pool)])
-  }
-
-  const hasGood = picked.some(c => c.rarity !== 'common')
-  if (!hasGood) {
-    const goodPool = pool.filter(c => c.rarity !== 'common')
-    if (goodPool.length) picked[picked.length - 1] = goodPool[Math.floor(Math.random() * goodPool.length)]
-  }
+  // Tirage (taux, Rare+ garantie, pity) : voir src/lib/game/booster-roll.ts
+  const pity = await db.query.playerPityState.findFirst({ where: eq(playerPityState.userId, uid) })
+  const { cards: picked, gotLegendary: gotLeg, gotVoid } = rollBooster(pool, count, {
+    sinceLegendary: pity?.packsSinceLegendary ?? 0,
+    sinceVoid:      pity?.packsSinceVoid ?? 0,
+  })
 
   const cards = picked.map(c => ({
     id: c.id, name: c.name, rarity: c.rarity, family: c.family,
@@ -94,12 +72,43 @@ export async function POST(req: NextRequest) {
     artist: c.artist ?? null, artistUrl: c.artistUrl ?? null,
   }))
 
-  // Verrouiller les cartes dans le crédit pour éviter le re-roll au refresh
+  // Verrouiller les cartes dans le crédit pour éviter le re-roll au refresh.
+  // Conditionnel : si une autre requête (double clic, 2 onglets) a déjà tiré ce booster,
+  // on renvoie ses cartes et on ne compte pas le pity deux fois.
   if (creditId != null) {
-    await db.update(boosterCredits)
+    const locked = await db.update(boosterCredits)
       .set({ openedCards: JSON.stringify(cards) })
-      .where(and(eq(boosterCredits.id, Number(creditId)), eq(boosterCredits.userId, uid)))
+      .where(and(eq(boosterCredits.id, Number(creditId)), eq(boosterCredits.userId, uid), isNull(boosterCredits.openedCards)))
+      .returning({ id: boosterCredits.id })
+    if (!locked.length) {
+      const credit = await db.query.boosterCredits.findFirst({ where: eq(boosterCredits.id, Number(creditId)) })
+      return NextResponse.json({ cards: credit?.openedCards ? JSON.parse(credit.openedCards) : cards })
+    }
   }
+
+  // Mise à jour du pity (une fois par booster tiré)
+  const nowIso  = new Date().toISOString()
+  await db.insert(playerPityState)
+    .values({
+      userId: uid,
+      packsSinceLegendary: gotLeg ? 0 : 1,
+      packsSinceVoid:      gotVoid ? 0 : 1,
+      totalPacksOpened:    1,
+      lastLegendaryAt:     gotLeg ? nowIso : null,
+      lastVoidAt:          gotVoid ? nowIso : null,
+    })
+    .onConflictDoUpdate({
+      target: playerPityState.userId,
+      set: {
+        packsSinceLegendary: gotLeg ? 0 : sql`${playerPityState.packsSinceLegendary} + 1`,
+        packsSinceVoid:      gotVoid ? 0 : sql`${playerPityState.packsSinceVoid} + 1`,
+        totalPacksOpened:    sql`${playerPityState.totalPacksOpened} + 1`,
+        ...(gotLeg  ? { lastLegendaryAt: nowIso } : {}),
+        ...(gotVoid ? { lastVoidAt: nowIso } : {}),
+        updatedAt: nowIso,
+      },
+    })
+    .catch(e => console.error('pity update error:', e)) // ne bloque jamais l'ouverture
 
   return NextResponse.json({ cards })
 }

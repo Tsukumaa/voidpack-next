@@ -79,7 +79,8 @@ export function CardFrame({ rarity, children, name, cost, atk, def, size = 'sm',
         background: isPromo ? '#000' : borderGrad,
         boxShadow: glow ? (isPromo ? `0 0 18px ${r.glow}66, 0 0 32px #ff6ec733` : `0 0 16px ${r.glow}44`) : 'none',
         overflow: 'hidden',
-        transform: 'translateZ(0)',
+        // Pas de translateZ(0) ici : il créait un calque GPU par carte (×3 avec les blocs
+        // intérieurs), soit des centaines de calques sur une grille → lag au survol / défilement.
         isolation: 'isolate',
         ...style,
       }}
@@ -95,11 +96,10 @@ export function CardFrame({ rarity, children, name, cost, atk, def, size = 'sm',
           ? `linear-gradient(160deg, ${r.orb1} 0%, ${r.orb2} 50%, ${r.bg1} 100%)`
           : `linear-gradient(135deg, ${r.bg1} 0%, ${r.bg2} 100%)`,
         overflow: 'hidden',
-        transform: 'translateZ(0)',
       }}>
 
         {/* Artwork clippé aux coins */}
-        <div style={{ position:'absolute', inset:0, borderRadius:8, overflow:'hidden', background:'#000', transform:'translateZ(0)', isolation:'isolate' }}>
+        <div style={{ position:'absolute', inset:0, borderRadius:8, overflow:'hidden', background:'#000', isolation:'isolate' }}>
           {children}
         </div>
 

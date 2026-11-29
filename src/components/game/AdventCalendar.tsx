@@ -1,5 +1,5 @@
 'use client'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { X, Flame, Package, Gift } from 'lucide-react'
 import { useGameStore } from '@/store/game'
 import { useBoosterCredits } from '@/hooks/useBoosterCredits'
@@ -51,7 +51,8 @@ const fmt = (n: number) => n.toLocaleString('fr-FR')
 function CardReward({ r, className }: { r: AdventRewardView; className?: string }) {
   return (
     <CardHover rarity={r.rarity ?? 'common'} className={cn('relative', className)} style={{ aspectRatio: '0.714' }}>
-      <CardFrame rarity={r.rarity ?? 'common'} name={r.label} glow={false} hideStats style={{ position: 'absolute', inset: 0 }}>
+      {/* Sans le nom de la carte (ni sur la carte, ni en dessous) dans le calendrier */}
+      <CardFrame rarity={r.rarity ?? 'common'} glow={false} hideStats style={{ position: 'absolute', inset: 0 }}>
         {r.imageUrl ? <CardMedia src={r.imageUrl} alt={r.label} /> : <div className="w-full h-full bg-black" />}
       </CardFrame>
     </CardHover>
@@ -66,8 +67,7 @@ function RewardTile({ r, index }: { r: AdventRewardView; index: number }) {
   if (r.type === 'card') return (
     <div className={cn(tile, 'border-[rgba(185,124,255,.28)]')} style={style}>
       <CardReward r={r} className="w-28" />
-      <p className="text-white font-black text-sm mt-3 leading-tight">{r.label}</p>
-      <p className="text-white/40 text-[11px] mt-0.5">Ajoutée à ta collection</p>
+      <p className="text-white/40 text-[11px] mt-3">Ajoutée à ta collection</p>
     </div>
   )
   if (r.type === 'booster') return (
@@ -84,9 +84,11 @@ function RewardTile({ r, index }: { r: AdventRewardView; index: number }) {
   )
   return (
     <div className={tile} style={style}>
-      <Flame size={22} className="text-[#a78bfa]" />
-      <p className="text-[#c4b5fd] font-black text-3xl tabular-nums leading-tight mt-1">+{fmt(r.amount ?? 0)}</p>
-      <p className="text-white/60 text-xs font-bold">mana</p>
+      {/* Icône sur la même ligne que le montant (comme les montants de mana du marché) */}
+      <p className="flex items-center gap-1.5 text-[#c4b5fd] font-black text-3xl tabular-nums leading-none">
+        <Flame size={24} className="text-[#a78bfa] shrink-0" />+{fmt(r.amount ?? 0)}
+      </p>
+      <p className="text-white/60 text-xs font-bold mt-1.5">mana</p>
     </div>
   )
 }
@@ -107,9 +109,10 @@ function DoorContent({ rewards }: { rewards: AdventRewardView[] }) {
     </div>
   )
   return (
-    <div className="flex flex-col items-center leading-none">
-      <Flame size={15} className="text-[#a78bfa]" />
-      <span className="mt-1 text-xs font-black text-[#c4b5fd] tabular-nums">{fmt(main.amount ?? 0)}</span>
+    // Flamme sur la même ligne que le montant (comme dans la fenêtre d'ouverture)
+    <div className="flex items-center gap-1 leading-none">
+      <Flame size={14} className="text-[#a78bfa] shrink-0" />
+      <span className="text-sm font-black text-[#c4b5fd] tabular-nums">{fmt(main.amount ?? 0)}</span>
     </div>
   )
 }
@@ -120,7 +123,7 @@ function Door({ d, canOpen, opening, justOpened, onOpen }: {
 }) {
   if (d.status === 'claimed') {
     return (
-      <div className={cn('relative aspect-square rounded-xl overflow-hidden flex items-center justify-center bg-white/[0.04] border border-white/[0.08]',
+      <div className={cn('relative w-full aspect-square rounded-xl overflow-hidden flex items-center justify-center bg-white/[0.04] border border-white/[0.08]',
         justOpened && 'advent-flip-in')}
         title={d.rewards?.map(r => r.label).join(' · ')}>
         <DoorContent rewards={d.rewards ?? []} />
@@ -133,7 +136,7 @@ function Door({ d, canOpen, opening, justOpened, onOpen }: {
   return (
     <button type="button" disabled={!canOpen || opening} onClick={onOpen}
       aria-label={open ? `Ouvrir la case ${d.day}` : `Case ${d.day}`}
-      className={cn('aspect-square rounded-xl flex flex-col items-center justify-center border transition-colors',
+      className={cn('w-full aspect-square rounded-xl flex flex-col items-center justify-center border transition-colors',
         open ? 'bg-[rgba(123,43,255,.12)] border-[rgba(185,124,255,.28)]' : 'bg-white/[0.02] border-white/[0.05]',
         canOpen && 'cursor-pointer hover:bg-[rgba(123,43,255,.25)] hover:border-[rgba(185,124,255,.5)]')}>
       <span className={cn('text-xl sm:text-2xl font-black leading-none tabular-nums',
@@ -146,6 +149,278 @@ function Door({ d, canOpen, opening, justOpened, onOpen }: {
   )
 }
 
+// Récompense mise en avant : la carte (promotionnelle) en priorité, sinon un booster, sinon le reste
+const mainReward = (rewards: AdventRewardView[]) =>
+  rewards.find(r => r.type === 'card') ?? rewards.find(r => r.type === 'booster') ?? rewards[0] ?? null
+
+// ── Dernière case : grande case pleine largeur, bordure irisée qui tourne ────
+function FinalDoor({ d, today, canOpen, opening, onOpen }: {
+  d: AdventDayView; today: number; canOpen: boolean; opening: boolean; onOpen: () => void
+}) {
+  const claimed = d.status === 'claimed'
+  const open = d.status === 'open'
+  const daysLeft = d.day - today
+  const main = claimed ? mainReward(d.rewards ?? []) : null
+
+  return (
+    <div className="relative mt-3 rounded-2xl p-[2px] overflow-hidden" style={{ opacity: d.status === 'missed' ? 0.5 : 1 }}>
+      <div className="finale-door-border" />
+      <div className="relative rounded-[14px] overflow-hidden flex items-center gap-4 px-5 py-4 min-h-[124px]"
+        style={{ background: 'radial-gradient(ellipse at 20% 50%, rgba(123,43,255,0.28), transparent 60%), #0a0612' }}>
+        {/* Numéro */}
+        {/* Violet du site, pas d'arc-en-ciel : ça trahirait une carte promo avant l'ouverture */}
+        <span className="shrink-0 text-6xl sm:text-7xl font-black leading-none tabular-nums text-[#b97cff]"
+          style={{ fontFamily: 'var(--font-cinzel)', textShadow: '0 0 24px rgba(168,85,247,.55)' }}>
+          {d.day}
+        </span>
+
+        <div className="flex-1 min-w-0">
+          <p className="text-[10px] font-bold uppercase tracking-[0.25em] text-white/50">Dernière case</p>
+          <p className="text-white font-black text-base sm:text-lg leading-tight mt-0.5">
+            {claimed ? (main?.type === 'card' ? 'Carte promotionnelle' : 'Récompense obtenue') : 'Un cadeau t’attend'}
+          </p>
+          {claimed ? (
+            // Autres récompenses éventuelles (mana, boosters), jamais le nom de la carte
+            (d.rewards ?? []).some(r => r.type !== 'card') && (
+              <p className="text-white/50 text-xs mt-1 truncate">
+                {(main?.type === 'card' ? '+ ' : '') + (d.rewards ?? []).filter(r => r.type !== 'card').map(r => r.label).join(' + ')}
+              </p>
+            )
+          ) : open ? (
+            <button onClick={onOpen} disabled={!canOpen || opening} className={cn(primaryBtn, 'mt-2.5 advent-btn')}>
+              {opening ? 'Ouverture…' : 'Ouvrir la case'}
+            </button>
+          ) : d.status === 'missed' ? (
+            <p className="text-white/40 text-xs mt-1">Case passée</p>
+          ) : (
+            <p className="text-white/45 text-xs mt-1">
+              {daysLeft === 1 ? 'S’ouvre demain' : `S’ouvre dans ${daysLeft} jours`}
+            </p>
+          )}
+        </div>
+
+        {/* Aperçu de la carte une fois obtenue */}
+        {main?.type === 'card' && <CardReward r={main} className="w-16 sm:w-20 shrink-0" />}
+      </div>
+    </div>
+  )
+}
+
+// ── Cinématique d'ouverture de la dernière case ──────────────────────────────
+// 1. rayons + cadeau qui tremble  2. explosion (flash + confettis)  3. la carte arrive de dos,
+// se retourne et se pose avec le halo arc-en-ciel  4. titre, nom, autres récompenses, message.
+type FinaleStage = 'gift' | 'burst' | 'card' | 'info'
+// Couleurs de Noël (rouge, vert, or, blanc) : pas d'arc-en-ciel avant que la carte soit révélée
+const CONFETTI_COLORS = ['#e2364b', '#ff5c6c', '#2fa36b', '#4fd18b', '#f5c95c', '#ffe08a', '#ffffff', '#ffffff']
+const BULB_COLORS = ['#e2364b', '#f5c95c', '#2fa36b', '#ffffff']
+
+// Guirlande lumineuse en haut de l'écran, dessinée à la taille réelle (pas étirée) :
+// festons d'environ 120 px quelle que soit la largeur (téléphone compris), fil torsadé,
+// ampoules avec culot, verre, reflet et lueur, qui pendent sous le fil.
+function FinaleGarland() {
+  const ref = useRef<HTMLDivElement>(null)
+  const [w, setW] = useState(0)
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const ro = new ResizeObserver(() => setW(el.clientWidth))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+
+  const n = Math.max(3, Math.round(w / 120))  // nombre de festons
+  const seg = w / Math.max(1, n)
+  const top = 4                                // point d'accroche (haut de l'écran)
+  const sag = Math.min(34, seg * 0.26)         // creux du feston
+  const H = top + sag + 26
+
+  // Point sur un feston (courbe quadratique symétrique)
+  const at = (k: number, t: number) => ({ x: (k + t) * seg, y: top + 2 * t * (1 - t) * 2 * sag })
+  const wire = (dy: number) => Array.from({ length: n }, (_, k) =>
+    `${k ? '' : `M0 ${top + dy} `}Q ${(k + 0.5) * seg} ${top + 2 * sag + dy} ${(k + 1) * seg} ${top + dy}`).join(' ')
+
+  const bulbs = w ? Array.from({ length: n * 3 }, (_, i) => {
+    const k = Math.floor(i / 3), t = [0.25, 0.5, 0.75][i % 3]
+    return { ...at(k, t), color: BULB_COLORS[i % BULB_COLORS.length], tilt: [-9, 0, 9][i % 3] + (i % 2 ? 3 : -3), delay: (i % 5) * 0.32 }
+  }) : []
+
+  return (
+    <div ref={ref} className="absolute top-0 left-0 right-0" style={{ height: H }}>
+      {w > 0 && (
+        <svg width={w} height={H} className="absolute inset-0 overflow-visible">
+          {/* Fil torsadé (deux brins) */}
+          <path d={wire(0)} fill="none" stroke="#1c3524" strokeWidth={2} strokeLinecap="round" />
+          <path d={wire(1.2)} fill="none" stroke="#2f5a3d" strokeWidth={1.2} strokeLinecap="round" />
+          {bulbs.map((b, i) => (
+            <g key={i} className="xmas-bulb" transform={`translate(${b.x} ${b.y}) rotate(${b.tilt})`}
+              style={{ animationDelay: `${b.delay}s`, filter: `drop-shadow(0 0 5px ${b.color}) drop-shadow(0 0 2px ${b.color})` }}>
+              {/* Culot */}
+              <rect x={-2.6} y={0} width={5.2} height={5} rx={1} fill="#4a4f57" />
+              <rect x={-2.6} y={1.6} width={5.2} height={0.8} fill="#6b717b" />
+              {/* Verre (goutte) */}
+              <path d="M0 4.5 C 5.2 6.5 6.2 13 3.6 17 C 2.4 18.8 -2.4 18.8 -3.6 17 C -6.2 13 -5.2 6.5 0 4.5 Z" fill={b.color} />
+              {/* Reflet */}
+              <ellipse cx={-1.8} cy={9.5} rx={1.1} ry={2.6} fill="#fff" opacity={0.55} />
+            </g>
+          ))}
+        </svg>
+      )}
+    </div>
+  )
+}
+
+// Décor de Noël de la cinématique : ciel d'hiver, aurore, étoiles, neige, collines, guirlande
+function FinaleBackdrop() {
+  const [stars] = useState(() => Array.from({ length: 60 }, () => ({
+    left: `${Math.random() * 100}%`, top: `${Math.random() * 60}%`, size: 1 + Math.random() * 1.8,
+    dur: `${2 + Math.random() * 3}s`, delay: `${-Math.random() * 4}s`,
+  })))
+  const [flakes] = useState(() => Array.from({ length: 70 }, () => ({
+    left: `${Math.random() * 100}%`, size: 2 + Math.random() * 4, opacity: 0.4 + Math.random() * 0.6,
+    dur: `${7 + Math.random() * 8}s`, delay: `${-Math.random() * 15}s`, sway: `${Math.round(Math.random() * 80 - 40)}px`,
+  })))
+  return (
+    <div aria-hidden="true" className="absolute inset-0 overflow-hidden pointer-events-none">
+      <div className="finale-sky" />
+      <div className="finale-aurora" />
+      {stars.map((s, i) => (
+        <span key={i} className="finale-star"
+          style={{ left: s.left, top: s.top, width: s.size, height: s.size, ['--dur' as string]: s.dur, ['--delay' as string]: s.delay } as React.CSSProperties} />
+      ))}
+
+      <FinaleGarland />
+
+      {/* Neige qui tombe */}
+      {flakes.map((f, i) => (
+        <span key={i} className="finale-snowflake"
+          style={{ left: f.left, width: f.size, height: f.size, opacity: f.opacity,
+            ['--dur' as string]: f.dur, ['--delay' as string]: f.delay, ['--sway' as string]: f.sway } as React.CSSProperties} />
+      ))}
+
+      {/* Collines enneigées */}
+      <svg className="absolute bottom-0 left-0 w-full h-[24vh] min-h-[120px]" viewBox="0 0 1440 260" preserveAspectRatio="none">
+        <path d="M0 150 C 200 90 380 120 560 100 C 760 78 940 130 1120 96 C 1260 72 1360 92 1440 84 L1440 260 L0 260 Z" fill="#9fb3dc" opacity="0.35" />
+        <path d="M0 200 C 240 150 460 190 720 165 C 980 140 1200 185 1440 160 L1440 260 L0 260 Z" fill="#e6edfb" />
+        <path d="M0 230 C 300 205 620 235 900 215 C 1140 198 1320 222 1440 212 L1440 260 L0 260 Z" fill="#cfdaf2" />
+      </svg>
+    </div>
+  )
+}
+
+function FinaleReveal({ rewards, message, onClose }: { rewards: AdventRewardView[]; message: string; onClose: () => void }) {
+  const reduced = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  const [stage, setStage] = useState<FinaleStage>(reduced ? 'info' : 'gift')
+  const main = mainReward(rewards)
+  const others = rewards.filter(r => r !== main)
+
+  // Enchaînement des étapes
+  useEffect(() => {
+    if (reduced) return
+    const t = [
+      setTimeout(() => setStage(s => s === 'gift' ? 'burst' : s), 1550),
+      setTimeout(() => setStage(s => s === 'gift' || s === 'burst' ? 'card' : s), 1900),
+      setTimeout(() => setStage('info'), 3100),
+    ]
+    return () => t.forEach(clearTimeout)
+  }, [reduced])
+
+  // Confettis : directions et couleurs tirées une fois
+  const [confetti] = useState(() => Array.from({ length: 56 }, (_, i) => {
+    const angle = (i / 56) * Math.PI * 2 + Math.random() * 0.3
+    const dist = 160 + Math.random() * 260
+    return {
+      dx: `${Math.cos(angle) * dist}px`, dy: `${Math.sin(angle) * dist}px`,
+      rot: `${Math.round(Math.random() * 720 - 360)}deg`,
+      color: CONFETTI_COLORS[i % CONFETTI_COLORS.length],
+      w: 5 + Math.random() * 6, h: 8 + Math.random() * 10,
+      round: Math.random() < 0.35,
+      delay: `${Math.random() * 0.12}s`, dur: `${1.1 + Math.random() * 0.6}s`,
+    }
+  }))
+
+  const showCard = stage === 'card' || stage === 'info'
+  // Un clic pendant l'intro passe directement à la carte
+  const skip = () => { if (stage === 'gift' || stage === 'burst') setStage('card') }
+
+  return (
+    <div className="fixed inset-0 z-[320] flex items-center justify-center overflow-hidden bg-[#050a1e] p-4" onClick={skip}>
+      <FinaleBackdrop />
+      <div className="finale-rays finale-rays-warm" />
+
+      {/* 1–2 : le cadeau (rouge et or) */}
+      {!showCard && (
+        <div className={cn('relative w-36 h-36 rounded-full flex items-center justify-center', stage === 'burst' ? 'finale-gift-pop' : 'finale-gift')}
+          style={{ background: 'radial-gradient(circle at 35% 30%, #ff6b7d, #d1213b 55%, #7a0f22)', border: '2px solid #f5c95c' }}>
+          <Gift size={64} strokeWidth={1.6} className="text-white drop-shadow-[0_0_12px_rgba(255,255,255,.7)]" />
+        </div>
+      )}
+
+      {/* 2 : explosion */}
+      {stage !== 'gift' && !reduced && (
+        <>
+          <div className="finale-flash" />
+          {confetti.map((c, i) => (
+            <span key={i} className="finale-confetti"
+              style={{
+                width: c.w, height: c.round ? c.w : c.h, borderRadius: c.round ? '50%' : 2, background: c.color,
+                boxShadow: `0 0 6px ${c.color}`,
+                ['--dx' as string]: c.dx, ['--dy' as string]: c.dy, ['--rot' as string]: c.rot,
+                ['--delay' as string]: c.delay, ['--dur' as string]: c.dur,
+              } as React.CSSProperties} />
+          ))}
+        </>
+      )}
+
+      {/* 3–4 : la carte, puis les infos */}
+      {showCard && (
+        // Pas de zone qui défile ici : elle couperait le halo flou (rectangle visible) ;
+        // c'est la taille de la carte qui s'adapte à la hauteur de l'écran.
+        <div className="relative flex flex-col items-center py-4" onClick={e => e.stopPropagation()}>
+          {stage === 'info' && (
+            <p className="finale-text-in promo-text text-xs sm:text-sm font-black uppercase tracking-[0.35em] mb-4">
+              {main?.type === 'card' ? 'Carte promotionnelle' : 'Récompense finale'}
+            </p>
+          )}
+
+          {main?.type === 'card' ? (
+            <div className="relative" style={{ perspective: 1000, width: `clamp(9rem, calc((100dvh - ${others.length ? 25 : 18}rem) * 0.714), 16rem)` }}>
+              {/* Halo arc-en-ciel animé (même effet que la vue zoomée des cartes promo) */}
+              <div aria-hidden="true" className="promo-halo absolute -inset-2 rounded-[28px] pointer-events-none" />
+              <div className={cn('relative w-full', !reduced && 'finale-card')} style={{ aspectRatio: '0.714' }}>
+                <div className="finale-face"><CardReward r={main} className="w-full h-full" /></div>
+                {!reduced && (
+                  <div className="finale-face finale-face-back rounded-xl overflow-hidden">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src="/assets/back.png" alt="" className="w-full h-full object-cover" draggable={false} />
+                  </div>
+                )}
+              </div>
+            </div>
+          ) : main ? (
+            <div className={cn('w-56', !reduced && 'finale-card')}><RewardTile r={main} index={0} /></div>
+          ) : null}
+
+          {stage === 'info' && (
+            <>
+              {others.length > 0 && (
+                <div className={cn('grid gap-3 mt-4 w-full max-w-sm', others.length > 1 ? 'grid-cols-2' : 'grid-cols-1')}>
+                  {others.map((r, i) => <RewardTile key={i} r={r} index={i + 1} />)}
+                </div>
+              )}
+              {message && (
+                <p className="finale-text-in mt-4 max-w-sm text-sm text-white/75 text-center" style={{ animationDelay: '220ms' }}>{message}</p>
+              )}
+              <button onClick={onClose} className={cn(primaryBtn, 'finale-text-in mt-6 px-10')} style={{ animationDelay: '320ms' }}>
+                Fermer
+              </button>
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
 export function AdventCalendar({ onClose, onChange }: { onClose: () => void; onChange?: (s: AdventState) => void }) {
   const { profile, setProfile } = useGameStore(s => ({ profile: s.profile, setProfile: s.setProfile }))
   const { loadCredits } = useBoosterCredits()
@@ -153,6 +428,7 @@ export function AdventCalendar({ onClose, onChange }: { onClose: () => void; onC
   const [opening, setOpening]   = useState<number | null>(null)
   const [justOpened, setJustOpened] = useState<number | null>(null)
   const [reveal, setReveal]     = useState<{ day: number; rewards: AdventRewardView[]; message: string } | null>(null)
+  const [finale, setFinale]     = useState<{ rewards: AdventRewardView[]; message: string } | null>(null)
   const [error, setError]       = useState('')
 
   const load = useCallback(async () => {
@@ -172,6 +448,12 @@ export function AdventCalendar({ onClose, onChange }: { onClose: () => void; onC
       if (profile && typeof data.mana === 'number') setProfile({ ...profile, mana: data.mana })
       if ((data.rewards ?? []).some((r: AdventRewardView) => r.type === 'booster')) loadCredits(true)
       setJustOpened(day)
+      // Dernière case : cinématique dédiée
+      if (state && day === state.dayCount && day > 1) {
+        setFinale({ rewards: data.rewards ?? [], message: data.message ?? '' })
+        load()
+        return
+      }
       await load()
       // La case se retourne, puis le contenu s'affiche en grand
       setTimeout(() => setReveal({ day, rewards: data.rewards ?? [], message: data.message ?? '' }), day === 0 ? 0 : 450)
@@ -212,15 +494,34 @@ export function AdventCalendar({ onClose, onChange }: { onClose: () => void; onC
                 </p>
               )}
 
-              <div className="grid grid-cols-4 sm:grid-cols-6 gap-2 sm:gap-2.5">
-                {state.days.map(d => (
-                  <Door key={d.day} d={d}
-                    canOpen={d.status === 'open' && !!state.loggedIn}
-                    opening={opening === d.day}
-                    justOpened={justOpened === d.day}
-                    onOpen={() => open(d.day)} />
-                ))}
-              </div>
+              {/* La dernière case est sortie de la grille : grande case dédiée juste en dessous */}
+              {(() => {
+                const last = state.days.length > 1 ? state.days[state.days.length - 1] : null
+                const grid = last ? state.days.slice(0, -1) : state.days
+                return (
+                  <>
+                    {/* Lignes centrées (4 cases par ligne sur mobile, 6 sur PC) : la dernière ligne,
+                        incomplète (23 cases), est centrée au lieu de laisser un trou à droite */}
+                    <div className="flex flex-wrap justify-center gap-2 sm:gap-2.5">
+                      {grid.map(d => (
+                        <div key={d.day} className="w-[calc((100%-1.5rem)/4)] sm:w-[calc((100%-3.125rem)/6)]">
+                          <Door d={d}
+                            canOpen={d.status === 'open' && !!state.loggedIn}
+                            opening={opening === d.day}
+                            justOpened={justOpened === d.day}
+                            onOpen={() => open(d.day)} />
+                        </div>
+                      ))}
+                    </div>
+                    {last && (
+                      <FinalDoor d={last} today={state.today}
+                        canOpen={last.status === 'open' && !!state.loggedIn}
+                        opening={opening === last.day}
+                        onOpen={() => open(last.day)} />
+                    )}
+                  </>
+                )
+              })()}
 
               {/* Bonus d'assiduité */}
               {state.bonus && (
@@ -250,6 +551,9 @@ export function AdventCalendar({ onClose, onChange }: { onClose: () => void; onC
             </>
           )}
         </div>
+
+        {/* Ouverture de la dernière case : cinématique */}
+        {finale && <FinaleReveal rewards={finale.rewards} message={finale.message} onClose={() => setFinale(null)} />}
 
         {/* Ouverture d'une case */}
         {reveal && (

@@ -12,15 +12,15 @@ import { CardModal } from '@/components/game/CardModal'
 import { CardHover } from '@/components/game/CardHover'
 import { CardFrame } from '@/components/game/CardFrame'
 import { MANA_PER_RARITY } from '@/lib/game/mana-constants'
+import { DROP_RATES, PITY, CARDS_PER_BOOSTER } from '@/lib/game/drop-rates'
 
 const RARITY_ORDER = ['promo', 'void','legendary','epic','rare','common']
 const RARITY_COLOR: Record<string, string> = {
   promo: '#ffd76a', void: '#a855f7', legendary: '#ff9a3d', epic: '#ec4899',
   rare: '#4aa3ff', common: '#9ca3af',
 }
-const RARITY_RATES: Record<string, number> = {
-  common: 60, rare: 24, epic: 13, legendary: 2.5, void: 0.5,
-}
+// Mêmes taux que le tirage côté serveur (source unique)
+const RARITY_RATES = DROP_RATES
 const RARITY_BG: Record<string, string> = {
   promo:     'linear-gradient(135deg, #2a2208, #120d02)',
   void:      'linear-gradient(135deg, #1a0a3a, #0d051f)',
@@ -64,6 +64,12 @@ export default function CollectionPage() {
   const [ovVisible, setOvVisible] = useState<Record<string, boolean>>({})
   const [famOpen, setFamOpen]     = useState(false)
   const [showRates, setShowRates] = useState(false)
+  // Progression du pity du joueur (chargée à la première ouverture de la bulle « ? »)
+  const [pity, setPity] = useState<{ packsSinceLegendary: number; packsSinceVoid: number } | null>(null)
+  useEffect(() => {
+    if (!showRates || pity) return
+    fetch('/api/pity').then(r => r.ok ? r.json() : null).then(d => { if (d) setPity(d) }).catch(() => {})
+  }, [showRates, pity])
   const [mana, setMana]           = useState(0)
   const [toast, setToast]         = useState<{ msg: string; ok: boolean } | null>(null)
 
@@ -400,7 +406,7 @@ export default function CollectionPage() {
               ?
             </button>
             {showRates && (
-              <div className="absolute top-full right-0 mt-2 w-56 p-3.5 rounded-xl z-50"
+              <div className="absolute top-full right-0 mt-2 w-72 max-w-[calc(100vw-2rem)] p-3.5 rounded-xl z-50"
                 style={{ background:'#0d0d1a', border:'1px solid rgba(255,255,255,0.08)', boxShadow:'0 8px 32px rgba(0,0,0,0.6)' }}>
                 <p className="text-white font-bold text-xs mb-2.5">Taux d&apos;apparition</p>
                 <div className="space-y-1.5">
@@ -411,7 +417,49 @@ export default function CollectionPage() {
                     </div>
                   ))}
                 </div>
-                <p className="text-white/25 text-[9px] mt-2.5 leading-snug">Taux de base par booster, hors pity.</p>
+                <p className="text-white/30 text-[10px] mt-2.5 leading-snug">
+                  Chance pour chaque carte. {CARDS_PER_BOOSTER} cartes par booster, dont toujours au moins une <span style={{ color: RARITY_COLOR.rare }}>Rare</span> ou mieux.
+                </p>
+
+                {/* Pity : règles + progression du joueur */}
+                <div className="mt-3 pt-3 border-t border-white/[0.07]">
+                  <p className="text-white font-bold text-xs mb-1">Pity</p>
+                  <p className="text-white/40 text-[10px] leading-snug mb-2.5">
+                    Si la chance ne suit pas, une carte est garantie au bout d&apos;un certain nombre de boosters d&apos;affilée sans elle.
+                  </p>
+                  {([
+                    { key: 'legendary', label: 'Legendary', max: PITY.legendary, since: pity?.packsSinceLegendary },
+                    { key: 'void',      label: 'Void',      max: PITY.void,      since: pity?.packsSinceVoid },
+                  ] as const).map(p => {
+                    const done = Math.min(p.since ?? 0, p.max - 1)
+                    const left = p.max - done
+                    return (
+                      <div key={p.key} className="mb-2.5 last:mb-0">
+                        <div className="flex items-baseline justify-between gap-2 text-[11px]">
+                          <span className="font-bold" style={{ color: RARITY_COLOR[p.key] }}>{p.label}</span>
+                          <span className="text-white/40 text-[10px]">garantie au {p.max}<sup>e</sup> booster</span>
+                        </div>
+                        {pity ? (
+                          <>
+                            <div className="mt-1 h-1.5 rounded-full bg-white/[0.07] overflow-hidden">
+                              <div className="h-full rounded-full transition-all" style={{ width: `${(done / p.max) * 100}%`, background: RARITY_COLOR[p.key] }} />
+                            </div>
+                            <p className="mt-1 text-[10px] text-white/45 tabular-nums">
+                              {done}/{p.max} · {left === 1
+                                ? <span className="font-bold" style={{ color: RARITY_COLOR[p.key] }}>garantie au prochain booster !</span>
+                                : <>garantie dans {left} boosters au plus</>}
+                            </p>
+                          </>
+                        ) : user ? (
+                          <p className="mt-1 text-[10px] text-white/25">Chargement…</p>
+                        ) : null}
+                      </div>
+                    )
+                  })}
+                  <p className="text-white/25 text-[9px] mt-2 leading-snug">
+                    Le compteur repart à zéro dès que tu obtiens la rareté. Une Void remet aussi le compteur Legendary à zéro (pas l&apos;inverse).
+                  </p>
+                </div>
               </div>
             )}
           </div>
@@ -478,8 +526,10 @@ export default function CollectionPage() {
                           <div key={card.card_id} className="flex flex-col gap-1.5">
                             <div className="relative rounded-[12px] overflow-hidden border border-white/[0.06] bg-black/40" style={{ aspectRatio: '0.714' }}>
                               {/* eslint-disable-next-line @next/next/no-img-element */}
-                              <img src="/assets/back.png" alt="" draggable={false} className="w-full h-full object-cover select-none"
-                                style={{ filter: 'grayscale(1) brightness(0.32) contrast(0.9)' }} />
+                              <img src="/assets/back.png" alt="" draggable={false} loading="lazy" decoding="async" className="w-full h-full object-cover select-none" />
+                              {/* Voile sombre plutôt qu'un filtre CSS (le dos est déjà en noir et blanc) :
+                                  même rendu, sans recalcul de filtre sur des dizaines d'images */}
+                              <div className="absolute inset-0 bg-black/[0.68]" />
                               <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 px-2 text-center">
                                 <Lock size={22} className="text-white/45" />
                                 <span className="text-white/75 text-[11px] font-bold leading-tight line-clamp-2 uppercase">{card.name}</span>

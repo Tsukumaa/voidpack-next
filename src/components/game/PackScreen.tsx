@@ -247,7 +247,7 @@ export function PackScreen() {
           items-center
           justify-center
           w-full
-          min-h-[calc(100dvh_-_var(--header-h,120px)_-_11rem)]
+          min-h-[calc(100dvh_-_var(--header-h,120px)_-_12rem)]
           px-4
           py-6
           overflow-hidden
@@ -288,7 +288,9 @@ export function PackScreen() {
                     max-w-[280px]
                     min-w-[160px]
                     sm:w-[240px]
-                    md:w-[300px]
+                    md:w-auto
+                    md:max-w-none
+                    md:min-w-0
                   "
                   style={{
                     filter:
@@ -296,10 +298,12 @@ export function PackScreen() {
                     animation: 'boosterFloat 3s ease-in-out infinite',
                   }}
                 >
+                  {/* PC : la hauteur du booster suit l'écran (≈ 190 px réservés au nom, points, boutons…)
+                      pour que la page tienne sans défilement ; 300 px de large maximum comme avant */}
                   <img
                     src={imgFor(activeType)}
                     alt={activeType ?? 'pack'}
-                    className="w-full h-auto"
+                    className="w-full h-auto md:w-auto md:max-w-[300px] md:object-contain md:h-[min(430px,calc(100dvh_-_var(--header-h,120px)_-_12rem_-_190px))]"
                     draggable={false}
                   />
                 </div>

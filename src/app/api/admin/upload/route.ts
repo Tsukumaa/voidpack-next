@@ -43,8 +43,12 @@ export async function POST(req: NextRequest) {
   }
 
   let file: FormDataEntryValue | null
+  let folder = 'cards'
   try {
-    file = (await req.formData()).get('file')
+    const form = await req.formData()
+    file = form.get('file')
+    // Dossier de destination (facultatif) : cartes par défaut, ou images du site (fond, cailloux…)
+    if (form.get('folder') === 'site') folder = 'site'
   } catch {
     return NextResponse.json({ error: 'Requête invalide' }, { status: 400 })
   }
@@ -55,7 +59,7 @@ export async function POST(req: NextRequest) {
   if (!ext) return NextResponse.json({ error: 'Format non supporté (PNG, JPG, WebP ou GIF)' }, { status: 400 })
   if (file.size > MAX_SIZE) return NextResponse.json({ error: 'Image trop lourde (4 Mo maximum)' }, { status: 413 })
 
-  const key = `cards/${randomUUID().replace(/-/g, '').slice(0, 12)}.${ext}`
+  const key = `${folder}/${randomUUID().replace(/-/g, '').slice(0, 12)}.${ext}`
 
   try {
     await s3.send(new PutObjectCommand({

@@ -6,6 +6,13 @@ import { useGameStore } from '@/store/game'
 import { useCards } from '@/hooks/useCards'
 import { FavoriteShowcase } from '@/components/game/FavoriteShowcase'
 import { PromoCardsShowcase, isPromoCard, type PromoCardItem } from '@/components/game/PromoCardsShowcase'
+import { CardModal } from '@/components/game/CardModal'
+
+// Infos d'une carte promo utiles à la vue zoomée
+type PromoDef = {
+  id: string; name: string; rarity: string; family?: string
+  description?: string | null; artist?: string | null; artistUrl?: string | null
+}
 import { AvatarRing } from '@/components/game/AvatarRing'
 import { RoleBadge } from '@/components/game/RoleBadge'
 import { StatePanel } from '@/components/game/StatePanel'
@@ -108,6 +115,8 @@ export default function ProfilPage() {
   const [claimingMission, setClaimingMission] = useState<string | null>(null)
   const [ownedIds, setOwnedIds]         = useState<string[]>([])
   const [promoCards, setPromoCards]     = useState<PromoCardItem[]>([])
+  const [promoDetails, setPromoDetails] = useState<Record<string, PromoDef & { count?: number }>>({})
+  const [zoomPromo, setZoomPromo]       = useState<PromoCardItem | null>(null)
   const [totalAvailable, setTotalAvailable] = useState(0)
   const notifiedRef     = useRef(false)
   const dataLoadedRef   = useRef(false)
@@ -161,17 +170,23 @@ export default function ProfilPage() {
       fetchCards(),
     ])
     // Stats et vitrine : seulement les cartes disponibles (pas les masquées / familles désactivées)
-    type Def = { id: string; name: string; rarity: string; imageUrl?: string | null; image_url?: string | null; exclusive?: boolean | number }
+    type Def = PromoDef & { imageUrl?: string | null; image_url?: string | null; exclusive?: boolean | number }
     const defs: Def[] = Array.isArray(allCards) ? allCards : []
     const defMap = new Map(defs.map(d => [d.id, d]))
     const owned = (rawCards ?? []).filter((c: { card_id?: string; cardId?: string }) => defMap.has(c.card_id ?? c.cardId ?? ''))
     // Les cartes promo ne font pas partie de la collection : encart dédié, hors stats
     const isPromoOwned = (c: { card_id?: string; cardId?: string }) => isPromoCard(defMap.get(c.card_id ?? c.cardId ?? ''))
     const cards = owned.filter((c: { card_id?: string; cardId?: string }) => !isPromoOwned(c))
-    setPromoCards(owned.filter(isPromoOwned).map((c: { card_id?: string; cardId?: string }) => {
+    const promoOwned = owned.filter(isPromoOwned) as { card_id?: string; cardId?: string; count?: number }[]
+    setPromoCards(promoOwned.map(c => {
       const d = defMap.get(c.card_id ?? c.cardId ?? '')!
       return { id: d.id, name: d.name, rarity: d.rarity, image_url: d.imageUrl ?? d.image_url ?? null }
     }))
+    // Détails pour la vue zoomée (artiste, description, exemplaires)
+    setPromoDetails(Object.fromEntries(promoOwned.map(c => {
+      const d = defMap.get(c.card_id ?? c.cardId ?? '')!
+      return [d.id, { ...d, count: c.count }]
+    })))
     if (defs.length > 0) setTotalAvailable(defs.filter(d => !isPromoCard(d)).length)
 
     if (cards?.length >= 0) {
@@ -386,7 +401,24 @@ export default function ProfilPage() {
       {/* ── Overview ── */}
       {activeTab === 'overview' && (
         <div className="space-y-3">
-          <PromoCardsShowcase cards={promoCards} />
+          <PromoCardsShowcase cards={promoCards} onCardClick={setZoomPromo} />
+          {/* Carte promo en grand (même vue que dans la collection et les profils publics) */}
+          {zoomPromo && (() => {
+            const d = promoDetails[zoomPromo.id]
+            return (
+              <CardModal
+                name={zoomPromo.name}
+                rarity={zoomPromo.rarity}
+                family={d?.family}
+                artUrl={zoomPromo.image_url}
+                description={d?.description}
+                artist={d?.artist}
+                artistUrl={d?.artistUrl}
+                count={d?.count}
+                onClose={() => setZoomPromo(null)}
+              />
+            )
+          })()}
 
           <FavoriteShowcase
             favoriteIds={profile.favorite_cards ?? []}

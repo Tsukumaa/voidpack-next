@@ -7,6 +7,7 @@ import { announcementMediaKind } from '@/components/layout/AnnouncementVideo'
 import { refreshFeatures } from '@/hooks/useFeatures'
 import { parseArtists, joinArtists } from '@/lib/artists'
 import { AdventAdmin } from '@/components/admin/AdventAdmin'
+import { AppearanceAdmin } from '@/components/admin/AppearanceAdmin'
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 interface Player {
@@ -1398,7 +1399,7 @@ function CardsTab({ onMsg }: { onMsg: (msg: string, ok?: boolean) => void }) {
                       <div className="w-6 h-8 rounded overflow-hidden bg-[#0a0612] flex-shrink-0">
                         {c.image_url
                           // eslint-disable-next-line @next/next/no-img-element
-                          ? <img src={c.image_url} alt="" className="w-full h-full object-cover" />
+                          ? <img src={c.image_url} alt="" loading="lazy" decoding="async" className="w-full h-full object-cover" />
                           : <div className="w-full h-full flex items-center justify-center text-white/10 text-[8px]">?</div>}
                       </div>
                     </td>
@@ -1449,7 +1450,8 @@ function CardsTab({ onMsg }: { onMsg: (msg: string, ok?: boolean) => void }) {
                 <div className="aspect-[0.714] relative overflow-hidden bg-[#0a0612]">
                   {c.image_url
                     // eslint-disable-next-line @next/next/no-img-element
-                    ? <img src={c.image_url} alt={c.name} className="absolute inset-0 w-full h-full object-cover" draggable={false}
+                    // Chargement différé : sans ça, les ~250 images (GIF compris) étaient téléchargées et décodées d'un coup
+                    ? <img src={c.image_url} alt={c.name} loading="lazy" decoding="async" className="absolute inset-0 w-full h-full object-cover" draggable={false}
                         style={c.hidden ? { filter: 'grayscale(1) brightness(0.45)' } : undefined} />
                     : <div className="absolute inset-0 flex items-center justify-center opacity-20 text-lg">?</div>
                   }
@@ -1462,7 +1464,8 @@ function CardsTab({ onMsg }: { onMsg: (msg: string, ok?: boolean) => void }) {
                   )}
                   <span
                     className="absolute top-1 left-1 text-[7px] font-bold px-1 py-0.5 rounded-full uppercase tracking-wider"
-                    style={{ color: RARITY_COLOR[c.rarity], background: RARITY_COLOR[c.rarity] + '33', backdropFilter: 'blur(8px)', border: `1px solid ${RARITY_COLOR[c.rarity]}55` }}
+                    // Fond opaque plutôt qu'un flou d'arrière-plan (un flou par carte = des centaines de flous)
+                    style={{ color: RARITY_COLOR[c.rarity], background: 'rgba(10,6,18,0.78)', border: `1px solid ${RARITY_COLOR[c.rarity]}55` }}
                   >
                     {c.rarity.slice(0, 3)}
                   </span>
@@ -2337,6 +2340,9 @@ function SettingsTab({ onMsg }: { onMsg: (msg: string, ok?: boolean) => void }) 
           </div>
         )}
       </div>
+
+      {/* ── Apparence du site (fond, cailloux) ── */}
+      <AppearanceAdmin onMsg={onMsg} />
 
       {/* ── Calendrier de l'Avent ── */}
       <AdventAdmin onMsg={onMsg} active={features.event_advent === true} onToggle={val => toggleFeature('event_advent', val)} />
