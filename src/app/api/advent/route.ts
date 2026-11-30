@@ -96,7 +96,10 @@ export async function POST(req: NextRequest) {
   if (!inserted.length) return NextResponse.json({ error: 'Case déjà ouverte.' }, { status: 409 })
 
   try {
-    await grantAdventRewards(uid, rewards, `advent:${edition}:${uid}:${day}`)
+    // L'horodatage rend la référence unique même si l'admin a remis la case à zéro
+    // (sinon les boosters du nouvel essai étaient ignorés en silence, ON CONFLICT DO NOTHING).
+    // Les doubles clics restent bloqués par la clé primaire de advent_claims, juste au-dessus.
+    await grantAdventRewards(uid, rewards, `advent:${edition}:${uid}:${day}:${Date.now()}`)
   } catch (e) {
     // Échec : on libère la case pour que le joueur puisse réessayer
     await db.delete(adventClaims).where(and(eq(adventClaims.edition, edition), eq(adventClaims.userId, uid), eq(adventClaims.day, day)))
