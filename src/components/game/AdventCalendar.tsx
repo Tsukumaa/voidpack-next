@@ -200,18 +200,24 @@ function FinalDoor({ d, today, canOpen, opening, onOpen }: {
         </div>
 
         {/* Aperçu de la carte une fois obtenue */}
-        {main?.type === 'card' && <CardReward r={main} className="w-16 sm:w-20 shrink-0" />}
+        {/* Image seule dans une fine bordure irisée : sans le cadre de carte (filets, losange) */}
+        {main?.type === 'card' && (
+          <div className="w-16 sm:w-20 shrink-0 rounded-lg p-[2px]"
+            style={{ aspectRatio: '0.714', background: 'linear-gradient(160deg, #ff7a9a, #ffc27a, #fff09a, #7affc0, #7ad8ff, #9a8cff, #e48cff)' }}>
+            <div className="relative w-full h-full rounded-[6px] overflow-hidden bg-black">
+              {main.imageUrl && <CardMedia src={main.imageUrl} alt="" />}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   )
 }
 
 // ── Cinématique d'ouverture de la dernière case ──────────────────────────────
-// 1. rayons + cadeau qui tremble  2. explosion (flash + confettis)  3. la carte arrive de dos,
-// se retourne et se pose avec le halo arc-en-ciel  4. titre, nom, autres récompenses, message.
-type FinaleStage = 'gift' | 'burst' | 'card' | 'info'
-// Couleurs de Noël (rouge, vert, or, blanc) : pas d'arc-en-ciel avant que la carte soit révélée
-const CONFETTI_COLORS = ['#e2364b', '#ff5c6c', '#2fa36b', '#4fd18b', '#f5c95c', '#ffe08a', '#ffffff', '#ffffff']
+// Sobre : la carte descend de dos dans la neige, le joueur la touche pour la retourner,
+// puis le halo arc-en-ciel apparaît et les infos s'affichent.
+type FinaleStage = 'back' | 'flip' | 'info'
 const BULB_COLORS = ['#e2364b', '#f5c95c', '#2fa36b', '#ffffff']
 
 // Guirlande lumineuse en haut de l'écran, dessinée à la taille réelle (pas étirée) :
@@ -309,98 +315,83 @@ function FinaleBackdrop() {
 
 function FinaleReveal({ rewards, message, onClose }: { rewards: AdventRewardView[]; message: string; onClose: () => void }) {
   const reduced = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  const [stage, setStage] = useState<FinaleStage>(reduced ? 'info' : 'gift')
   const main = mainReward(rewards)
   const others = rewards.filter(r => r !== main)
+  const isCard = main?.type === 'card'
+  // Sans carte (ou animations réduites) : directement les infos
+  const [stage, setStage] = useState<FinaleStage>(reduced || !isCard ? 'info' : 'back')
 
-  // Enchaînement des étapes
+  // Le joueur retourne la carte lui-même ; les infos suivent une fois la carte posée
+  const flip = () => { if (stage === 'back') setStage('flip') }
   useEffect(() => {
-    if (reduced) return
-    const t = [
-      setTimeout(() => setStage(s => s === 'gift' ? 'burst' : s), 1550),
-      setTimeout(() => setStage(s => s === 'gift' || s === 'burst' ? 'card' : s), 1900),
-      setTimeout(() => setStage('info'), 3100),
-    ]
-    return () => t.forEach(clearTimeout)
-  }, [reduced])
+    if (stage !== 'flip') return
+    const t = setTimeout(() => setStage('info'), 1150)
+    return () => clearTimeout(t)
+  }, [stage])
 
-  // Confettis : directions et couleurs tirées une fois
-  const [confetti] = useState(() => Array.from({ length: 56 }, (_, i) => {
-    const angle = (i / 56) * Math.PI * 2 + Math.random() * 0.3
-    const dist = 160 + Math.random() * 260
-    return {
-      dx: `${Math.cos(angle) * dist}px`, dy: `${Math.sin(angle) * dist}px`,
-      rot: `${Math.round(Math.random() * 720 - 360)}deg`,
-      color: CONFETTI_COLORS[i % CONFETTI_COLORS.length],
-      w: 5 + Math.random() * 6, h: 8 + Math.random() * 10,
-      round: Math.random() < 0.35,
-      delay: `${Math.random() * 0.12}s`, dur: `${1.1 + Math.random() * 0.6}s`,
-    }
-  }))
-
-  const showCard = stage === 'card' || stage === 'info'
-  // Un clic pendant l'intro passe directement à la carte
-  const skip = () => { if (stage === 'gift' || stage === 'burst') setStage('card') }
+  const revealed = stage !== 'back'
 
   return (
-    <div className="fixed inset-0 z-[320] flex items-center justify-center overflow-hidden bg-[#050a1e] p-4" onClick={skip}>
+    <div className="fixed inset-0 z-[320] flex items-center justify-center overflow-hidden bg-[#050a1e] p-4" onClick={flip}>
       <FinaleBackdrop />
-      <div className="finale-rays finale-rays-warm" />
 
-      {/* 1–2 : le cadeau (rouge et or) */}
-      {!showCard && (
-        <div className={cn('relative w-36 h-36 rounded-full flex items-center justify-center', stage === 'burst' ? 'finale-gift-pop' : 'finale-gift')}
-          style={{ background: 'radial-gradient(circle at 35% 30%, #ff6b7d, #d1213b 55%, #7a0f22)', border: '2px solid #f5c95c' }}>
-          <Gift size={64} strokeWidth={1.6} className="text-white drop-shadow-[0_0_12px_rgba(255,255,255,.7)]" />
-        </div>
-      )}
-
-      {/* 2 : explosion */}
-      {stage !== 'gift' && !reduced && (
-        <>
-          <div className="finale-flash" />
-          {confetti.map((c, i) => (
-            <span key={i} className="finale-confetti"
-              style={{
-                width: c.w, height: c.round ? c.w : c.h, borderRadius: c.round ? '50%' : 2, background: c.color,
-                boxShadow: `0 0 6px ${c.color}`,
-                ['--dx' as string]: c.dx, ['--dy' as string]: c.dy, ['--rot' as string]: c.rot,
-                ['--delay' as string]: c.delay, ['--dur' as string]: c.dur,
-              } as React.CSSProperties} />
-          ))}
-        </>
-      )}
-
-      {/* 3–4 : la carte, puis les infos */}
-      {showCard && (
-        // Pas de zone qui défile ici : elle couperait le halo flou (rectangle visible) ;
-        // c'est la taille de la carte qui s'adapte à la hauteur de l'écran.
-        <div className="relative flex flex-col items-center py-4" onClick={e => e.stopPropagation()}>
-          {stage === 'info' && (
-            <p className="finale-text-in promo-text text-xs sm:text-sm font-black uppercase tracking-[0.35em] mb-4">
-              {main?.type === 'card' ? 'Carte promotionnelle' : 'Récompense finale'}
+      {/* Pas de zone qui défile ici : elle couperait le halo flou (rectangle visible) ;
+          c'est la taille de la carte qui s'adapte à la hauteur de l'écran. */}
+      <div className="relative flex flex-col items-center py-4">
+        {/* Emplacement du titre réservé dès le début : la carte ne bouge pas quand il apparaît */}
+        <div className="h-5 mb-4 flex items-center">
+          {stage === 'back' && (
+            <p className="finale-text-in text-white/55 text-[11px] sm:text-xs font-bold uppercase tracking-[0.35em]" style={{ animationDelay: '900ms' }}>
+              Dernière case
             </p>
           )}
-
-          {main?.type === 'card' ? (
-            <div className="relative" style={{ perspective: 1000, width: `clamp(9rem, calc((100dvh - ${others.length ? 25 : 18}rem) * 0.714), 16rem)` }}>
-              {/* Halo arc-en-ciel animé (même effet que la vue zoomée des cartes promo) */}
-              <div aria-hidden="true" className="promo-halo absolute -inset-2 rounded-[28px] pointer-events-none" />
-              <div className={cn('relative w-full', !reduced && 'finale-card')} style={{ aspectRatio: '0.714' }}>
-                <div className="finale-face"><CardReward r={main} className="w-full h-full" /></div>
-                {!reduced && (
-                  <div className="finale-face finale-face-back rounded-xl overflow-hidden">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src="/assets/back.png" alt="" className="w-full h-full object-cover" draggable={false} />
-                  </div>
-                )}
-              </div>
-            </div>
-          ) : main ? (
-            <div className={cn('w-56', !reduced && 'finale-card')}><RewardTile r={main} index={0} /></div>
-          ) : null}
-
           {stage === 'info' && (
+            <p className="finale-text-in promo-text text-xs sm:text-sm font-black uppercase tracking-[0.35em]">
+              {isCard ? 'Carte promotionnelle' : 'Récompense finale'}
+            </p>
+          )}
+        </div>
+
+        {isCard && main ? (
+          <div className={cn('relative', !reduced && 'finale-card-drop')}
+            style={{ perspective: 1200, width: `clamp(9rem, calc((100dvh - ${others.length ? 25 : 18}rem) * 0.714), 16rem)` }}>
+            {/* Halo arc-en-ciel (comme la vue zoomée des cartes promo) : seulement une fois retournée */}
+            {revealed && (
+              <div aria-hidden="true" className="finale-halo-in absolute -inset-2 pointer-events-none">
+                <div className="promo-halo absolute inset-0 rounded-[28px]" />
+              </div>
+            )}
+            <div className={cn('relative w-full', !revealed && 'cursor-pointer')}
+              style={{
+                aspectRatio: '0.714', transformStyle: 'preserve-3d',
+                transform: revealed ? 'rotateY(0deg)' : 'rotateY(180deg)',
+                transition: 'transform .9s cubic-bezier(.45,.05,.2,1)',
+              }}>
+              <div className="finale-face">
+                <CardReward r={main} className="w-full h-full" />
+                {/* Reflet qui balaie la carte une fois, juste après le retournement */}
+                {stage === 'flip' && <div aria-hidden="true" className="finale-sheen absolute inset-0 rounded-xl overflow-hidden pointer-events-none" />}
+              </div>
+              {!reduced && (
+                <div className="finale-face finale-face-back rounded-xl overflow-hidden finale-back-glow">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src="/assets/back.png" alt="" className="w-full h-full object-cover" draggable={false} />
+                </div>
+              )}
+            </div>
+          </div>
+        ) : main ? (
+          <div className="w-56 finale-text-in"><RewardTile r={main} index={0} /></div>
+        ) : null}
+
+        {/* Consigne tant que la carte est de dos */}
+        {stage === 'back' && (
+          <p className="finale-text-in mt-5 text-white/60 text-xs sm:text-sm" style={{ animationDelay: '1300ms' }}>
+            Touche la carte pour la retourner
+          </p>
+        )}
+
+        {stage === 'info' && (
             <>
               {others.length > 0 && (
                 <div className={cn('grid gap-3 mt-4 w-full max-w-sm', others.length > 1 ? 'grid-cols-2' : 'grid-cols-1')}>
@@ -408,15 +399,16 @@ function FinaleReveal({ rewards, message, onClose }: { rewards: AdventRewardView
                 </div>
               )}
               {message && (
-                <p className="finale-text-in mt-4 max-w-sm text-sm text-white/75 text-center" style={{ animationDelay: '220ms' }}>{message}</p>
+                // Message de fin en Cinzel (police des titres du site), ton or doux de Noël
+                <p className="finale-text-in finale-message mt-5 max-w-sm text-center font-bold text-xl sm:text-2xl leading-snug tracking-wide"
+                  style={{ fontFamily: 'var(--font-cinzel)', animationDelay: '220ms' }}>{message}</p>
               )}
               <button onClick={onClose} className={cn(primaryBtn, 'finale-text-in mt-6 px-10')} style={{ animationDelay: '320ms' }}>
                 Fermer
               </button>
             </>
           )}
-        </div>
-      )}
+      </div>
     </div>
   )
 }

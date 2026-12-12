@@ -477,85 +477,53 @@
 }
 
 /* ── Calendrier : dernière case (case finale) ──────────────────────────────── */
-/* Rayons de lumière qui tournent derrière la cinématique */
-@keyframes finaleRaysSpin { to { transform: translate(-50%, -50%) rotate(360deg); } }
 @keyframes finaleFadeIn   { from { opacity: 0; } to { opacity: 1; } }
-.finale-rays {
-  position: absolute; left: 50%; top: 50%;
-  width: 220vmax; height: 220vmax;
-  transform: translate(-50%, -50%);
-  background:
-    repeating-conic-gradient(from 0deg, rgba(255,255,255,.075) 0deg 7deg, transparent 7deg 18deg),
-    conic-gradient(from 0deg, rgba(123,43,255,.12), rgba(192,132,252,.10), rgba(240,228,255,.08), rgba(192,132,252,.10), rgba(123,43,255,.12));
-  -webkit-mask-image: radial-gradient(circle, #000 0%, rgba(0,0,0,.6) 18%, transparent 42%);
-  mask-image: radial-gradient(circle, #000 0%, rgba(0,0,0,.6) 18%, transparent 42%);
-  animation: finaleRaysSpin 40s linear infinite, finaleFadeIn 1.2s ease-out both;
-  pointer-events: none;
-}
 
-/* Cadeau qui tremble de plus en plus fort avant d'exploser */
-@keyframes finaleGiftIn {
-  from { transform: scale(.2); opacity: 0; }
-  to   { transform: scale(1);  opacity: 1; }
+/* Carte : descend doucement de dos et se pose, puis flotte légèrement */
+@keyframes finaleCardDrop {
+  from { transform: translateY(-38vh); opacity: 0; }
+  30%  { opacity: 1; }
+  to   { transform: translateY(0); opacity: 1; }
 }
-@keyframes finaleGiftShake {
-  0%, 100% { transform: rotate(0) scale(1); }
-  10% { transform: rotate(-4deg) scale(1.02); }
-  20% { transform: rotate(4deg)  scale(1.03); }
-  30% { transform: rotate(-7deg) scale(1.05); }
-  40% { transform: rotate(7deg)  scale(1.06); }
-  50% { transform: rotate(-10deg) scale(1.08); }
-  60% { transform: rotate(10deg) scale(1.1); }
-  70% { transform: rotate(-13deg) scale(1.13); }
-  80% { transform: rotate(13deg) scale(1.16); }
-  90% { transform: rotate(-15deg) scale(1.2); }
+@keyframes finaleCardFloat {
+  0%, 100% { transform: translateY(0); }
+  50%      { transform: translateY(-6px); }
 }
-@keyframes finaleGiftGlow {
-  from { box-shadow: 0 0 20px rgba(226,54,75,.45); }
-  to   { box-shadow: 0 0 70px rgba(255,214,140,.9), 0 0 140px rgba(226,54,75,.6); }
+.finale-card-drop {
+  animation: finaleCardDrop 1.3s cubic-bezier(.22,.9,.3,1) both,
+             finaleCardFloat 3.6s ease-in-out 1.3s infinite;
 }
-.finale-gift {
-  animation: finaleGiftIn .45s cubic-bezier(.2,1.4,.4,1) both,
-             finaleGiftShake 1.1s ease-in .45s both,
-             finaleGiftGlow 1.55s ease-in both;
-}
-@keyframes finaleGiftPop {
-  to { transform: scale(2.4); opacity: 0; filter: brightness(3); }
-}
-.finale-gift-pop { animation: finaleGiftPop .35s ease-in forwards; }
-
-/* Flash blanc de l'explosion */
-@keyframes finaleFlash {
-  0% { opacity: 0; } 25% { opacity: .9; } 100% { opacity: 0; }
-}
-.finale-flash {
-  position: absolute; inset: 0; pointer-events: none;
-  background: radial-gradient(circle, #fff 0%, rgba(255,240,220,.85) 25%, rgba(255,255,255,0) 70%);
-  animation: finaleFlash .7s ease-out forwards;
-}
-
-/* Confettis : chacun part dans sa direction (--dx, --dy, --rot posés en ligne) */
-@keyframes finaleBurst {
-  0%   { transform: translate(-50%, -50%) rotate(0deg) scale(1); opacity: 1; }
-  80%  { opacity: 1; }
-  100% { transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) rotate(var(--rot)) scale(.4); opacity: 0; }
-}
-.finale-confetti {
-  position: absolute; left: 50%; top: 50%;
-  animation: finaleBurst var(--dur, 1.3s) cubic-bezier(.15,.7,.3,1) var(--delay, 0s) both;
-  pointer-events: none;
-}
-
-/* Carte : arrive de dos, se retourne et se pose */
-@keyframes finaleCardIn {
-  0%   { transform: translateY(60px) scale(.35) rotateY(180deg); opacity: 0; }
-  35%  { opacity: 1; }
-  70%  { transform: translateY(-8px) scale(1.06) rotateY(-12deg); }
-  100% { transform: translateY(0) scale(1) rotateY(0deg); opacity: 1; }
-}
-.finale-card { transform-style: preserve-3d; animation: finaleCardIn 1.15s cubic-bezier(.2,.8,.25,1) both; }
 .finale-face { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
 .finale-face-back { transform: rotateY(180deg); }
+
+/* Dos de la carte : lueur blanche discrète qui respire en attendant le clic */
+@keyframes finaleBackGlow {
+  0%, 100% { box-shadow: 0 10px 30px rgba(0,0,0,.55), 0 0 0 rgba(255,255,255,0); }
+  50%      { box-shadow: 0 10px 30px rgba(0,0,0,.55), 0 0 26px rgba(255,255,255,.28); }
+}
+.finale-back-glow { animation: finaleBackGlow 2.4s ease-in-out infinite; }
+
+/* Reflet qui traverse la carte une fois retournée */
+@keyframes finaleSheen {
+  from { transform: translateX(-120%) skewX(-18deg); }
+  to   { transform: translateX(220%) skewX(-18deg); }
+}
+.finale-sheen::after {
+  content: ''; position: absolute; top: 0; bottom: 0; width: 45%;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,.45), transparent);
+  animation: finaleSheen .9s ease-out .55s both;
+}
+
+/* Message de fin (« Joyeux Noël ! ») : dégradé or chaud et lueur douce */
+.finale-message {
+  background: linear-gradient(180deg, #fff6df 0%, #f5d58a 55%, #d9a646 100%);
+  -webkit-background-clip: text; background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0 12px rgba(245, 201, 92, .35)) drop-shadow(0 2px 2px rgba(0, 0, 0, .5));
+}
+
+/* Halo de la carte promo : apparaît une fois la carte retournée */
+.finale-halo-in { animation: finaleFadeIn 1s ease-out .45s both; }
 
 /* Textes qui apparaissent en dernier */
 @keyframes finaleTextIn {
@@ -579,7 +547,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .finale-rays, .finale-gift, .finale-card, .finale-text-in, .finale-door-border { animation: none; }
+  .finale-card-drop, .finale-back-glow, .finale-sheen::after, .finale-halo-in, .finale-text-in, .finale-door-border { animation: none; }
 }
 
 /* ── Cinématique de la case finale : décor de Noël ─────────────────────────── */
@@ -619,12 +587,6 @@
 .finale-snowflake {
   position: absolute; top: 0; border-radius: 50%; background: #fff; pointer-events: none;
   animation: finaleSnow var(--dur, 9s) linear var(--delay, 0s) infinite;
-}
-/* Rayons dorés (remplacent les rayons violets dans la version Noël) */
-.finale-rays-warm {
-  background:
-    repeating-conic-gradient(from 0deg, rgba(255,236,190,.09) 0deg 7deg, transparent 7deg 18deg),
-    conic-gradient(from 0deg, rgba(255,200,110,.10), rgba(255,240,210,.08), rgba(255,170,90,.10), rgba(255,240,210,.08), rgba(255,200,110,.10));
 }
 @media (prefers-reduced-motion: reduce) {
   .finale-aurora, .finale-star, .finale-snowflake { animation: none; }
